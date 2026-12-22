@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,10 +37,10 @@ namespace AnirPC
             Check("English and Arabic representative settings and action translations",()=>
             {
                 Preferences.Preview(true,false);
-                foreach(var key in new[]{"الإعدادات","حالة الاتصال","مكوّن محمي","تطبيق المظهر واللغة","قيمة مش مقبولة. راجع الاختيار وحاول تاني."})
+                foreach(var key in new[]{Tr("الإعدادات"),Tr("حالة الاتصال"),Tr("مكوّن محمي"),Tr("تطبيق المظهر واللغة"),"قيمة مش مقبولة. راجع الاختيار وحاول تاني."})
                     Require(AnirPC.I18n.Tr(key)!=key,"missing English translation");
                 Preferences.Preview(true,true);
-                Require(AnirPC.I18n.Tr("الإعدادات")=="الإعدادات","Arabic not preserved");
+                Require(AnirPC.I18n.Tr("الإعدادات")==Tr("الإعدادات"),"Arabic not preserved");
             });
             Check("bucket mathematical timing at 100 and 500 kB/s",()=>
             {

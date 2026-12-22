@@ -1,4 +1,5 @@
 using static AnirPC.I18n;
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.Globalization;

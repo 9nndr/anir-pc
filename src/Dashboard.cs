@@ -1,4 +1,5 @@
 using static AnirPC.I18n;
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,7 +35,7 @@ namespace AnirPC
         readonly ProcessControl control=new ProcessControl();
         readonly Timer networkTimer=new Timer { Interval=1000 };
         readonly Dictionary<int, RailButton> navigation=new Dictionary<int, RailButton>();
-        readonly string[] titles={Tr("العمليات"), Tr("حظر التطبيقات"), Tr("التطبيقات المثبّتة"), Tr("سرعة الشبكة"), Tr("سجل الجلسة"), Tr("الإعدادات")};
+        readonly string[] titles={Tr("العمليات"), Tr("حظر التطبيقات"), Tr("التطبيقات"), Tr("سرعة الشبكة"), Tr("سجل الجلسة"), Tr("الإعدادات")};
         readonly string[] descriptions={Tr("شوف إيه اللي شغّال في الخلفية، وتحكّم في عمليات حسابك."),Tr("امنع الإرسال والاستقبال لملف تشغيل محدد، وافتحه تاني وقت ما تحب."),Tr("أزل برامج سطح المكتب أو تطبيقات ويندوز اللي يسمح بإزالتها."),Tr("تابع سرعة كارت الشبكة، وحدد سقف التنزيل وسقف الإرسال كل واحد لوحده."),Tr("اللي حصل من وقت ما فتحت البرنامج. السجل على جهازك بس."), Tr("اختار اللغة والمظهر.")};
         readonly List<string> audit=new List<string>();
         int section=-1;
@@ -109,7 +110,7 @@ namespace AnirPC
         }
         Panel BuildRail()
         {
-            var rail=new Panel { Dock=Preferences.Arabic?DockStyle.Right:DockStyle.Left, Width=210, BackColor=Rail, Padding=new Padding(12,0,12,0) };
+            var rail=new Panel { Dock=Preferences.Arabic?DockStyle.Right:DockStyle.Left, Width=Preferences.Arabic?210:236, BackColor=Rail, Padding=new Padding(12,0,12,0) };
             var stack=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=9, Margin=Padding.Empty, Padding=Padding.Empty, BackColor=Rail };
             stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach (int height in new[]{105,47,47,47,47,47,47}) stack.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
@@ -384,7 +385,7 @@ namespace AnirPC
         ComboBox NewCombo(string name,int width)=>new ComboBox { AccessibleName=name, Width=width, DropDownStyle=ComboBoxStyle.DropDownList, RightToLeft=Direction, Font=normal, IntegralHeight=true, Margin=new Padding(5,8,0,1), BackColor=Surface,ForeColor=Ink,FlatStyle=FlatStyle.Flat };
         Label ActionLabel(string text,int width)
         {
-            var b=LabelOf(text,strong,Ink); b.Dock=DockStyle.None; b.Size=new Size(width,35); b.Margin=new Padding(4,3,0,0); return b;
+            var b=LabelOf(text,strong,Ink); b.AutoSize=true; b.MaximumSize=new Size(width+150,35); b.MinimumSize=new Size(0,35); b.Margin=new Padding(4,10,8,0); return b;
         }
         Control BuildNetwork()
         {
