@@ -29,7 +29,7 @@ jobs:
           $setup = Start-Process 'out/dist/ANIR-PC-Setup-x64.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer exit code $($setup.ExitCode)" }
           $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
-          if (!(Test-Path $exe) -or (Get-Item $exe).VersionInfo.FileVersion -ne '1.1.0.0') { throw 'The in-place upgrade did not install 1.1.0' }
+          if (!(Test-Path $exe) -or (Get-Item $exe).VersionInfo.FileVersion -ne '1.1.1.0') { throw 'The in-place upgrade did not install 1.1.1' }
           $svc=Get-CimInstance Win32_Service -Filter "Name='AnirPCNetwork'"
           if ($svc.StartMode -ne 'Auto') { throw 'Network service is not set to start at boot' }
           $svc | Format-List Name,State,StartMode
