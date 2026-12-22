@@ -148,7 +148,7 @@ namespace AnirPC
         const string Active = "$q = Get-NetQosPolicy -PolicyStore ActiveStore | Where-Object Name -eq 'ANIRPC-Default-Upload-v1'; ";
         public static long Read(bool active = false)
         {
-            string s = PS.Run((active ? Active : Local) + "if ($q) { [string]([uint64]$q.ThrottleRateAction * 8) } else { '0' }");
+            string s = PS.Run((active ? Active : Local) + "if ($q) { [string]([uint64]$q.ThrottleRateAction) } else { '0' }");
             if (!long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var value)) throw new InvalidOperationException("ويندوز ما رجعش بقيمة حد الإرسال.");
             return value;
         }

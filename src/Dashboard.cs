@@ -208,6 +208,8 @@ namespace AnirPC
             if(id==2) { try { installed=Installed.Desktop(); } catch { } }
         }
         bool packaged, machineScope;
+        static string Ltr(string value) => "\u202A"+new string((value??"").Where(c=>c!='\u202A'&&c!='\u202B'&&c!='\u202C'&&c!='\u202D'&&c!='\u202E'&&c!='\u2066'&&c!='\u2067'&&c!='\u2068'&&c!='\u2069').ToArray())+"\u202C";
+        static string DisplayName(string value) => (value??"").Any(c=>c>='\u0590'&&c<='\u08FF') ? value : Ltr(value);
         void Populate()
         {
             if (grid==null || grid.IsDisposed) return;
@@ -217,15 +219,15 @@ namespace AnirPC
             grid.SuspendLayout(); grid.Rows.Clear();
             if(section==0) foreach(var r in processes.Where(r=>Match(r.Name,r.Pid.ToString(),r.Path,r.SessionKind)))
             {
-                var row=grid.Rows[grid.Rows.Add(r.Name,r.Pid,r.SessionKind,control.IsPaused(r.Pid)?"معلّقة":r.Manage?"شغّالة":"محمية / عرض فقط")]; row.Tag=r; row.Cells[0].ToolTipText=r.Path;
+                var row=grid.Rows[grid.Rows.Add(DisplayName(r.Name),r.Pid,r.SessionKind,control.IsPaused(r.Pid)?"معلّقة":r.Manage?"شغّالة":"محمية / عرض فقط")]; row.Tag=r; row.Cells[0].ToolTipText=r.Path;
             }
             if(section==1) foreach(var r in blocks.Where(r=>Match(r.Path)))
             {
-                var row=grid.Rows[grid.Rows.Add(Path.GetFileName(r.Path),r.Path,r.Directions==3?"إرسال واستقبال":r.Directions==1?"استقبال فقط":"إرسال فقط")]; row.Tag=r; row.Cells[1].ToolTipText=r.Path;
+                var row=grid.Rows[grid.Rows.Add(Ltr(Path.GetFileName(r.Path)),Ltr(r.Path),r.Directions==3?"إرسال واستقبال":r.Directions==1?"استقبال فقط":"إرسال فقط")]; row.Tag=r; row.Cells[1].ToolTipText=r.Path;
             }
             if(section==2) foreach(var r in installed.Where(r=>Match(r.Name,r.Kind,r.Detail)))
             {
-                var row=grid.Rows[grid.Rows.Add(r.Name,r.Kind,r.Detail,r.Protected?"محمية":string.IsNullOrWhiteSpace(r.Command)&&r.Kind=="Win32"?"من إعدادات ويندوز":"قابلة للإزالة")]; row.Tag=r; row.Cells[0].ToolTipText=r.Id;
+                var row=grid.Rows[grid.Rows.Add(DisplayName(r.Name),Ltr(r.Kind),Ltr(r.Detail),r.Protected?"محمية":string.IsNullOrWhiteSpace(r.Command)&&r.Kind=="Win32"?"من إعدادات ويندوز":"قابلة للإزالة")]; row.Tag=r; row.Cells[0].ToolTipText=r.Id;
             }
             grid.ClearSelection(); grid.CurrentCell=null;
             if(selected!=null) foreach(DataGridViewRow row in grid.Rows)
@@ -359,7 +361,7 @@ namespace AnirPC
             adapters.SelectedIndexChanged+=(s,e)=>{ lastAdapter=null; lastSample=0; if(!preview) { plot?.Reset(); Sample(); } };
             if(preview)
             {
-                adapters.Items.Add("Ethernet"); adapters.SelectedIndex=0; linkStatus.Text="متصل";
+                LoadAdapters(); networkTimer.Start();
             }
             else LoadAdapters();
             UpdateDownloadStatus(); return p;
@@ -510,7 +512,7 @@ namespace AnirPC
             Directory.CreateDirectory(dir);
             for(int i=0;i<titles.Length;i++)
             {
-                await Open(i); await Task.Delay(350); Refresh();
+                await Open(i); await Task.Delay(i==3?2200:350); Refresh();
                 string file=Path.Combine(dir,"0"+(i+1)+".png");
                 using(var bmp=new Bitmap(Width,Height))
                 {

@@ -51,11 +51,32 @@ namespace AnirPC
             Check("firewall rule pair creation, new policy read and removal",()=>
             {
                 Require(!Firewall.List().Any(r=>r.Path.Equals(exe,StringComparison.OrdinalIgnoreCase)),"rule already exists");
-                try { Firewall.Set(exe,true); Require(Firewall.List().Single(r=>r.Path.Equals(exe,StringComparison.OrdinalIgnoreCase)).Directions==3,"missing rule"); }
+                bool baseline=CanReachGithub();
+                try
+                {
+                    Firewall.Set(exe,true); Require(Firewall.List().Single(r=>r.Path.Equals(exe,StringComparison.OrdinalIgnoreCase)).Directions==3,"missing rule");
+                    if(baseline) Require(!CanReachGithub(),"new HTTPS connection still worked with the firewall block");
+                }
                 finally { Firewall.Set(exe,false); }
                 Require(!Firewall.List().Any(r=>r.Path.Equals(exe,StringComparison.OrdinalIgnoreCase)),"rule persisted after removal");
+                if(baseline) { Require(CanReachGithub(),"HTTPS failed after removing own rules"); lines.Add("INFO HTTPS connected, was blocked, then connected again"); }
+                else lines.Add("INFO Firewall rules tested, external HTTPS baseline not available");
             });
             Check("classic desktop application enumeration",()=>Require(Installed.Desktop().Count>0,"no desktop app rows"));
+            Check("desktop ShellExecute started a disposable uninstaller command",()=>
+            {
+                // A temporary no-op command, never a real uninstaller.
+                var before=new HashSet<int>(Process.GetProcessesByName("AnirPC").Select(p=> { using(p) return p.Id; }));
+                Installed.StartDesktop(new InstalledRow { Kind="Win32", Command="\""+exe+"\" --test-sleep" });
+                var timer=Stopwatch.StartNew();
+                while(timer.ElapsedMilliseconds<5000)
+                {
+                    foreach(var p in Process.GetProcessesByName("AnirPC")) using(p) if(!before.Contains(p.Id))
+                    { p.Kill(); p.WaitForExit(2500); return; }
+                    Thread.Sleep(175);
+                }
+                throw new InvalidOperationException("No disposable process appeared");
+            },false);
             Check("Appx packaged application enumeration",()=> { var rows=Installed.Apps(false); lines.Add("INFO Current-user packages returned: "+rows.Count); },false);
             Check("QoS save, readback and removal on the Windows runner",()=>
             {
@@ -76,6 +97,21 @@ namespace AnirPC
             lines.Add("STATUS DRIVER="+(driverOk?"PASS":"UNVERIFIED")+" THROUGHPUT="+(throughputOk?"PASS":"UNVERIFIED"));
             File.WriteAllLines(file,lines);
             return hardFail?1:0;
+        }
+        static bool CanReachGithub()
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+                using(var client=new HttpClient(new HttpClientHandler { UseProxy=false }) { Timeout=TimeSpan.FromSeconds(5) })
+                using(var request=new HttpRequestMessage(HttpMethod.Head,"https://github.com/"))
+                {
+                    request.Headers.ConnectionClose=true;
+                    using(var response=client.SendAsync(request).GetAwaiter().GetResult()) return response.IsSuccessStatusCode;
+                }
+            }
+            catch(HttpRequestException) { return false; }
+            catch(TaskCanceledException) { return false; }
         }
         static double Measure(long kiloBytes)
         {
@@ -105,7 +141,9 @@ namespace AnirPC
                 }
                 var tasks=new[]{Fetch(),Fetch()};
                 start=Stopwatch.GetTimestamp(); go.SetResult(true);
-                var size=Task.WhenAll(tasks).GetAwaiter().GetResult().Sum();
+                var all=Task.WhenAll(tasks);
+                if(Task.WhenAny(all,Task.Delay(57000)).GetAwaiter().GetResult()!=all) throw new TimeoutException("download stream exceeded the test deadline");
+                var size=all.GetAwaiter().GetResult().Sum();
                 var elapsed=(Stopwatch.GetTimestamp()-start)/(double)Stopwatch.Frequency;
                 Require(shaper.Rate>0 && shaper.Delivered>=size,"driver did not meter test payload");
                 shaper.Set(0); Require(shaper.Rate==0,"limit did not stop");
