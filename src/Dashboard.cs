@@ -24,7 +24,7 @@ namespace AnirPC
         readonly Timer networkTimer=new Timer { Interval=1000 };
         readonly Dictionary<int, RailButton> navigation=new Dictionary<int, RailButton>();
         readonly string[] titles={"العمليات", "حظر التطبيقات", "التطبيقات المثبّتة", "سرعة الشبكة", "سجل الجلسة"};
-        readonly string[] descriptions={"شوف إيه اللي شغّال في الخلفية، وتحكّم في عمليات حسابك.","امنع الإرسال والاستقبال لملف تشغيل محدد، وافتحه تاني وقت ما تحب.","أزل برامج سطح المكتب أو تطبيقات ويندوز اللي يسمح بإزالتها.","تابع الإرسال والاستقبال على كارت الشبكة، وحدد سرعة الإرسال.","اللي حصل من وقت ما فتحت البرنامج. السجل على جهازك بس."};
+        readonly string[] descriptions={"شوف إيه اللي شغّال في الخلفية، وتحكّم في عمليات حسابك.","امنع الإرسال والاستقبال لملف تشغيل محدد، وافتحه تاني وقت ما تحب.","أزل برامج سطح المكتب أو تطبيقات ويندوز اللي يسمح بإزالتها.","تابع سرعة كارت الشبكة، وحدد سقف التنزيل وسقف الإرسال كل واحد لوحده.","اللي حصل من وقت ما فتحت البرنامج. السجل على جهازك بس."};
         readonly List<string> audit=new List<string>();
         int section=-1;
         bool busy;
@@ -62,7 +62,13 @@ namespace AnirPC
             networkTimer.Tick+=(s,e)=>Sample();
             if (!preview) networkTimer.Start();
         }
-        protected override async void OnShown(EventArgs e) { base.OnShown(e); await Open(0); }
+        protected override async void OnShown(EventArgs e)
+        {
+            var area=Screen.FromControl(this).WorkingArea;
+            Size=new Size(Math.Min(Width,area.Width-22),Math.Min(Height,area.Height-18));
+            Location=new Point(area.X+(area.Width-Width)/2,area.Y+(area.Height-Height)/2);
+            base.OnShown(e); await Open(0);
+        }
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (busy) { e.Cancel=true; return; }
@@ -106,12 +112,13 @@ namespace AnirPC
             var body=id<=2 ? BuildTable(id) : id==3 ? BuildNetwork() : BuildAudit();
             page.Controls.Add(body,0,1); view.Controls.Add(page); view.ResumeLayout();
             if (id<=2 && !preview) await RefreshTable();
+            if (id<=2 && preview) { LoadPreviewRows(id); Populate(); }
             if (id==3 && !preview) await ReadQos();
         }
         Label LabelOf(string text,Font font,Color color,bool rtl=true)
         {
             return new Label { Text=text, Font=font, ForeColor=color, RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No,
-                TextAlign=rtl?ContentAlignment.MiddleRight:ContentAlignment.MiddleLeft, Dock=DockStyle.Fill, Margin=Padding.Empty, AutoEllipsis=true, UseMnemonic=false };
+                TextAlign=ContentAlignment.MiddleLeft, Dock=DockStyle.Fill, Margin=Padding.Empty, AutoEllipsis=true, UseMnemonic=false };
         }
         Button ButtonOf(string text,Func<Task> work, int width=100,bool primary=false,bool destructive=false)
         {
@@ -176,8 +183,8 @@ namespace AnirPC
                 BackgroundColor=Surface, GridColor=Line, CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal, ScrollBars=ScrollBars.Vertical,
                 ColumnHeadersHeight=39, ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing, AccessibleName="النتائج" };
             g.RowTemplate.Height=33;
-            g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle { BackColor=Color.FromArgb(234,237,232), ForeColor=Ink, Font=strong, Alignment=DataGridViewContentAlignment.MiddleRight, Padding=new Padding(6,0,6,0) };
-            g.DefaultCellStyle=new DataGridViewCellStyle { BackColor=Surface, ForeColor=Ink, Font=normal, SelectionBackColor=Light, SelectionForeColor=Ink, Alignment=DataGridViewContentAlignment.MiddleRight, Padding=new Padding(6,0,6,0), WrapMode=DataGridViewTriState.False };
+            g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle { BackColor=Color.FromArgb(234,237,232), ForeColor=Ink, Font=strong, Alignment=DataGridViewContentAlignment.MiddleLeft, Padding=new Padding(6,0,6,0) };
+            g.DefaultCellStyle=new DataGridViewCellStyle { BackColor=Surface, ForeColor=Ink, Font=normal, SelectionBackColor=Light, SelectionForeColor=Ink, Alignment=DataGridViewContentAlignment.MiddleLeft, Padding=new Padding(6,0,6,0), WrapMode=DataGridViewTriState.False };
             g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(250,251,249); return g;
         }
         void Column(string text,float width)
@@ -193,6 +200,12 @@ namespace AnirPC
                 else installed=packaged?Installed.Apps(machineScope):Installed.Desktop();
                 return section==0?"العمليات: "+processes.Count:section==1?"التطبيقات اللي عليها قواعد حظر: "+blocks.Count:"التطبيقات: "+installed.Count;
             },Populate,false);
+        }
+        void LoadPreviewRows(int id)
+        {
+            if(id==0) processes=control.Scan();
+            if(id==1) { try { blocks=Firewall.List(); } catch { } }
+            if(id==2) { try { installed=Installed.Desktop(); } catch { } }
         }
         bool packaged, machineScope;
         void Populate()
@@ -443,7 +456,7 @@ namespace AnirPC
                 return "حد الإرسال الحالي: "+(rate==0?"بلا حد من البرنامج":FormatSpeed(rate));
             },()=>
             {
-                var index=Array.IndexOf(UploadRates,rate); if(index>=0) presets.SelectedIndex=index;
+                var index=Array.FindIndex(UploadRates,p=>Qos.Matches(p,rate)); if(index>=0) presets.SelectedIndex=index;
                 qosStatus.Text="حد الإرسال المحفوظ: "+(rate==0?"بلا حد من البرنامج":FormatSpeed(rate)); UpdateDownloadStatus();
             },false);
             if(!found) qosStatus.Text="قراءة سياسة الإرسال مش متاحة على الجهاز ده.";

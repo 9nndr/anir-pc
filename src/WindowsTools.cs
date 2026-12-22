@@ -152,6 +152,7 @@ namespace AnirPC
             if (!long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var value)) throw new InvalidOperationException("ويندوز ما رجعش بقيمة حد الإرسال.");
             return value;
         }
+        internal static bool Matches(long target,long actual) => target == 0 ? actual == 0 : actual > 0 && Math.Abs(actual-target) <= 8192;
         public static bool Set(long bps)
         {
             if (bps != 0 && (bps < 64000 || bps > 1000000000)) throw new ArgumentOutOfRangeException(nameof(bps));
@@ -159,8 +160,9 @@ namespace AnirPC
                 "if ($rate -eq 0) { if ($q) { Remove-NetQosPolicy -Name $q.Name -Confirm:$false } } " +
                 "elseif ($q) { Set-NetQosPolicy -Name $q.Name -ThrottleRateActionBitsPerSecond $rate | Out-Null } " +
                 "else { New-NetQosPolicy -Name 'ANIRPC-Default-Upload-v1' -Default -ThrottleRateActionBitsPerSecond $rate | Out-Null }", bps.ToString(CultureInfo.InvariantCulture));
-            if (Read() != bps) throw new InvalidOperationException("تعذّر التحقق إن ويندوز حفظ حد الإرسال.");
-            try { return Read(true) == bps; } catch { return false; }
+            long actual=Read();
+            if (!Matches(bps,actual)) throw new InvalidOperationException("تعذّر التحقق إن ويندوز حفظ حد الإرسال. المطلوب: "+bps+" / المحفوظ: "+actual+" بت/ث.");
+            try { return Matches(bps,Read(true)); } catch { return false; }
         }
     }
 

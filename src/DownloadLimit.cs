@@ -12,9 +12,9 @@ namespace AnirPC
     sealed class DownloadLimit : IDisposable
     {
         internal const int MaxPacket = 65575;
-        internal const string Filter = "inbound and !loopback and !impostor and (ip or ipv6) and !(icmp or icmpv6) " +
-            "and !(tcp and tcp.PayloadLength == 0) and !(udp and (udp.SrcPort == 53 or udp.DstPort == 53 or " +
-            "udp.SrcPort == 67 or udp.SrcPort == 68 or udp.SrcPort == 546 or udp.SrcPort == 547))";
+        internal const string Filter = "inbound and !loopback and !impostor and (ip or ipv6) and !icmp and !icmpv6 " +
+            "and (!tcp or tcp.PayloadLength > 0) and (!udp or (udp.SrcPort != 53 and udp.DstPort != 53 and " +
+            "udp.SrcPort != 67 and udp.SrcPort != 68 and udp.SrcPort != 546 and udp.SrcPort != 547))";
         const string Dll = "WinDivert.dll";
         const uint SearchSystem32 = 0x00000800, SearchDllLoadDir = 0x00000100;
         static readonly object LoadGate = new object();
@@ -24,8 +24,10 @@ namespace AnirPC
             public DivertHandle() : base(true) { }
             protected override bool ReleaseHandle() => WinDivertClose(handle);
         }
+        [DllImport("kernel32.dll", SetLastError=true)] static extern bool CancelIoEx(DivertHandle handle,IntPtr overlapped);
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr LoadLibraryEx(string path,IntPtr reserved,uint flags);
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true, CharSet=CharSet.Ansi)] static extern DivertHandle WinDivertOpen(string filter,int layer,short priority,ulong flags);
+        [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true, CharSet=CharSet.Ansi)] static extern bool WinDivertHelperCompileFilter(string filter,int layer,IntPtr compiled,uint compiledLength,out IntPtr message,out uint position);
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true)] static extern bool WinDivertSetParam(DivertHandle handle,int param,ulong value);
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true)] static extern bool WinDivertRecv(DivertHandle handle,IntPtr packet,uint packetLen,out uint recvLen,IntPtr addr);
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true)] static extern bool WinDivertSend(DivertHandle handle,IntPtr packet,uint packetLen,out uint sendLen,IntPtr addr);
@@ -65,6 +67,7 @@ namespace AnirPC
         public static void Probe()
         {
             EnsureLoaded();
+            if(!WinDivertHelperCompileFilter(Filter,0,IntPtr.Zero,0,out var error,out var at)) throw new InvalidOperationException("مرشح تحديد التنزيل لم يبدأ: "+Marshal.PtrToStringAnsi(error)+" ("+at+").");
             using(var h=WinDivertOpen("false",0,0,0))
                 if(h.IsInvalid) { int code=Marshal.GetLastWin32Error(); throw OpenError(code); }
         }
@@ -75,7 +78,7 @@ namespace AnirPC
         }
         public void Set(long rate)
         {
-            if(rate!=0 && (rate<64000 || rate>1000000000)) throw new ArgumentOutOfRangeException(nameof(rate));
+            if(rate!=0 && (rate<800000 || rate>240000000)) throw new ArgumentOutOfRangeException(nameof(rate));
             Stop(); failure=null;
             if(rate==0) return;
             EnsureLoaded();
@@ -136,7 +139,8 @@ namespace AnirPC
             if(t==null) return;
             // Race with auto-stop is benign: the SafeHandle refuses an already-closed handle.
             stop.Set();
-            if(h!=null&&!h.IsClosed) { try { WinDivertShutdown(h,1); } catch(ObjectDisposedException) { } }
+            Interlocked.Exchange(ref bps,0);
+            if(h!=null&&!h.IsClosed) { try { if(!WinDivertShutdown(h,1)) CancelIoEx(h,IntPtr.Zero); } catch(ObjectDisposedException) { } }
             if(!t.Join(3500)) throw new InvalidOperationException("ويندوز لسه بيوقف تعريف التنزيل. جرّب تاني بعد لحظة.");
             worker=null; handle=null;
         }

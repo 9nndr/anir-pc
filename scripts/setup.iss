@@ -24,7 +24,7 @@ Compression=lzma2
 SolidCompression=yes
 OutputDir=..\out\dist
 OutputBaseFilename=ANIR-PC-Setup-x64
-CloseApplications=force
+CloseApplications=yes
 RestartApplications=no
 
 [Languages]

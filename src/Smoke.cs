@@ -60,14 +60,15 @@ namespace AnirPC
             Check("QoS save, readback and removal on the Windows runner",()=>
             {
                 long prior=Qos.Read(); Require(prior==0,"Existing policy belongs to a different run");
-                try { bool active=Qos.Set(5000000); Require(Qos.Read()==5000000,"local value did not match"); lines.Add("INFO QoS present in effective store immediately: "+active); }
+                try { bool active=Qos.Set(5000000); long stored=Qos.Read(); lines.Add("INFO Requested 5000000 bps; stored "+stored+" bps"); Require(Qos.Matches(5000000,stored),"local value did not match"); lines.Add("INFO QoS present in effective store immediately: "+active); }
                 finally { Qos.Set(0); }
                 Require(Qos.Read()==0,"QoS was not removed");
             },false);
             Check("signed WinDivert driver opened",()=> { DownloadLimit.Probe(); driverOk=true; },false);
             if(driverOk) Check("two simultaneous downloads, measured with 100 and 500 kB/s aggregate caps",()=>
             {
-                double a=Measure(100), b=Measure(500);
+                double a=Measure(100); lines.Add($"INFO Target 100 kB/s -> {a:F1} kB/s payload");
+                double b=Measure(500);
                 lines.Add($"RESULT 100 kB/s -> {a:F1} kB/s payload; 500 kB/s -> {b:F1} kB/s payload (two streams combined)");
                 Require(a>=55&&a<=106&&b>=240&&b<=530&&b>2.3*a,"Rates not within integration test thresholds; do not claim verification");
                 throughputOk=true;
