@@ -77,7 +77,11 @@ namespace AnirPC
                 }
                 throw new InvalidOperationException("No disposable process appeared");
             },false);
-            Check("Appx packaged application enumeration",()=> { var rows=Installed.Apps(false); lines.Add("INFO Current-user packages returned: "+rows.Count); },false);
+            Check("Appx packaged application enumeration",()=> {
+                var rows=Installed.Apps(false); var all=Installed.Apps(true);
+                lines.Add("INFO Current-user packages: "+rows.Count+"; registered across users: "+all.Count);
+                Require(rows.Count>0&&all.Count>=rows.Count,"expected package registrations in both views");
+            },false);
             Check("QoS save, readback and removal on the Windows runner",()=>
             {
                 long prior=Qos.Read(); Require(prior==0,"Existing policy belongs to a different run");

@@ -10,6 +10,7 @@ function Download-Pinned($url, $file, $digest) {
 dotnet build src/AnirPC.csproj -c Release -o out/app /p:ContinuousIntegrationBuild=true
 if ($LASTEXITCODE -ne 0) { throw 'C# build failed' }
 Download-Pinned 'https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip' 'out/dependencies/WinDivert.zip' '63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15'
+Download-Pinned 'https://codeload.github.com/basil00/WinDivert/tar.gz/refs/tags/v2.2.2' 'out/dist/WinDivert-2.2.2-source.tar.gz' '300c1b14e08652e0f8647bf06e9b212f924af76cb2459bd0f88da481c9b08336'
 Expand-Archive 'out/dependencies/WinDivert.zip' -DestinationPath 'out/dependencies' -Force
 $windivert = 'out/dependencies/WinDivert-2.2.2-A'
 Copy-Item "$windivert/x64/WinDivert.dll","$windivert/x64/WinDivert64.sys" out/app
@@ -32,4 +33,5 @@ if ($proc.ExitCode -ne 0) { throw "Installing Inno Setup returned $($proc.ExitCo
 & (Join-Path $compilerDirectory 'ISCC.exe') scripts/setup.iss
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
 $hash=(Get-FileHash 'out/dist/ANIR-PC-Setup-x64.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  ANIR-PC-Setup-x64.exe" | Set-Content 'out/dist/SHA256SUMS.txt' -Encoding ascii
+$sourceHash=(Get-FileHash 'out/dist/WinDivert-2.2.2-source.tar.gz' -Algorithm SHA256).Hash.ToLowerInvariant()
+@("$hash  ANIR-PC-Setup-x64.exe", "$sourceHash  WinDivert-2.2.2-source.tar.gz") | Set-Content 'out/dist/SHA256SUMS.txt' -Encoding ascii

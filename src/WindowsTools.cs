@@ -201,20 +201,23 @@ namespace AnirPC
             }
             return rows.OrderBy(r=>r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
-        static string AppxRows(bool all) => "@(Get-AppxPackage " + (all ? "-AllUsers " : "") + "-PackageTypeFilter Main,Bundle | Where-Object { -not $_.IsResourcePackage -and -not $_.IsFramework } | ForEach-Object { " +
+        const string Registered = " | Where-Object { @($_.PackageUserInformation | Where-Object InstallState -eq 'Installed').Count -gt 0 }";
+        static string AppxRows(bool all) => "@(Get-AppxPackage " + (all ? "-AllUsers " : "") + "-PackageTypeFilter Main,Bundle | Where-Object { -not $_.IsResourcePackage -and -not $_.IsFramework }"+(all ? Registered : "")+" | ForEach-Object { " +
             "[pscustomobject]@{Name=$_.Name; Detail=[string]$_.Version; Kind='MSIX'; Id=$_.PackageFullName; Protected=[bool]($_.NonRemovable -or $_.Name -match '"+Protect+"') }} )";
         public static List<InstalledRow> Apps(bool all)
         {
             var json = PS.Run("$x=" + AppxRows(all) + "; ConvertTo-Json -InputObject @($x) -Compress");
             var serializer = new JavaScriptSerializer { MaxJsonLength=8*1024*1024 };
-            return (serializer.Deserialize<List<InstalledRow>>(json) ?? new List<InstalledRow>()).GroupBy(x=>x.Id).Select(g=>g.First()).OrderBy(r=>r.Name,StringComparer.OrdinalIgnoreCase).ToList();
+            var rows=(serializer.Deserialize<List<InstalledRow>>(json) ?? new List<InstalledRow>()).GroupBy(x=>x.Id).Select(g=>g.First());
+            return rows.GroupBy(r=>r.Name+"|"+r.Detail,StringComparer.OrdinalIgnoreCase).SelectMany(g=>
+                g.Any(IsBundle)?g.Where(IsBundle):g).OrderBy(r=>r.Name,StringComparer.OrdinalIgnoreCase).ToList();
         }
+        static bool IsBundle(InstalledRow r) => r.Id.IndexOf("_~_",StringComparison.Ordinal) >= 0;
         public static void RemovePackage(InstalledRow r, bool all)
         {
             if (r.Protected) throw new InvalidOperationException("الحزمة دي محمية ومش ممكن تتشال من هنا.");
-            bool bundle = r.Id.IndexOf("_~_",StringComparison.Ordinal) >= 0;
             string scope = all ? "-AllUsers " : "";
-            string search = "Get-AppxPackage " + scope + "-PackageTypeFilter " + (bundle ? "Bundle" : "Main") + " | Where-Object PackageFullName -eq $env:ANIRPC_INPUT";
+            string search = "Get-AppxPackage " + scope + "-PackageTypeFilter " + (IsBundle(r) ? "Bundle" : "Main") + " | Where-Object PackageFullName -eq $env:ANIRPC_INPUT" + (all ? Registered : "");
             PS.Run("$p = " + search + "; if (!$p) { throw 'Package not installed in this scope' }; " +
                 "if ($p.NonRemovable -or $p.IsFramework -or $p.IsResourcePackage -or $p.Name -match '"+Protect+"') { throw 'Protected Windows package' }; " +
                 "Remove-AppxPackage -Package $p.PackageFullName " + scope + "-Confirm:$false; if (" + search + ") { throw 'Windows still lists the package in this scope' }",r.Id);
