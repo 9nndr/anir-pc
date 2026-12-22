@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -53,15 +54,15 @@ namespace AnirPC
             {
                 try
                 {
-                    var row = new ProcRow { Pid=p.Id, Name=p.ProcessName, Path="", SessionKind="خلفية", State="مفيش مسار متاح" };
-                    if (p.SessionId != session) row.SessionKind = "النظام / جلسة أخرى";
-                    else if (p.MainWindowHandle != IntPtr.Zero) row.SessionKind = "نافذة";
+                    var row = new ProcRow { Pid=p.Id, Name=p.ProcessName, Path="", SessionKind=Tr("خلفية"), State=Tr("مفيش مسار متاح") };
+                    if (p.SessionId != session) row.SessionKind = Tr("النظام / جلسة أخرى");
+                    else if (p.MainWindowHandle != IntPtr.Zero) row.SessionKind = Tr("نافذة");
                     using (var h = OpenProcess(Query, false, p.Id))
                     {
                         if (!h.IsInvalid)
                         {
                             row.Path = Image(h);
-                            row.State=p.Id==ownPid?"البرنامج نفسه":p.SessionId!=session?"خارج جلستك":string.IsNullOrWhiteSpace(row.Path)?"مفيش مسار متاح":!AppPath.Safe(row.Path)?"مكوّن محمي":"لا يمكن التحكم في العملية";
+                            row.State=p.Id==ownPid?Tr("البرنامج نفسه"):p.SessionId!=session?Tr("خارج جلستك"):string.IsNullOrWhiteSpace(row.Path)?Tr("مفيش مسار متاح"):!AppPath.Safe(row.Path)?Tr("مكوّن محمي"):Tr("لا يمكن التحكم في العملية");
                             if (p.SessionId == session && p.Id != ownPid && AppPath.Safe(row.Path) &&
                                 GetProcessTimes(h, out row.Start, out _, out _, out _) &&
                                 IsProcessCritical(h, out var critical) && !critical && Owned(h)) row.Manage = true;
@@ -75,14 +76,14 @@ namespace AnirPC
         }
         SafeProcessHandle Exact(ProcRow r, uint rights)
         {
-            if (!r.Manage || r.Pid == ownPid) throw new InvalidOperationException("العملية محمية أو خارج جلستك.");
+            if (!r.Manage || r.Pid == ownPid) throw new InvalidOperationException(Tr("العملية محمية أو خارج جلستك."));
             var h = OpenProcess(Query | Sync | rights, false, r.Pid);
             try
             {
                 if (h.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
                 if (!GetProcessTimes(h, out var created, out _, out _, out _) || created != r.Start || !Owned(h) ||
                     !IsProcessCritical(h, out var critical) || critical || !AppPath.Safe(Image(h)))
-                    throw new InvalidOperationException("العملية اتغيرت أو أصبحت محمية. حدّث القائمة وحاول تاني.");
+                    throw new InvalidOperationException(Tr("العملية اتغيرت أو أصبحت محمية. حدّث القائمة وحاول تاني."));
                 return h;
             }
             catch { h.Dispose(); throw; }
@@ -98,7 +99,7 @@ namespace AnirPC
             if (IsPaused(row.Pid)) return;
             var h = Exact(row, PauseRight);
             var status = NtSuspendProcess(h);
-            if (status < 0) { h.Dispose(); throw new InvalidOperationException($"ويندوز رفض التعليق (0x{status:X8})."); }
+            if (status < 0) { h.Dispose(); throw new InvalidOperationException(string.Format(Tr("ويندوز رفض التعليق (0x{0:X8})."),status)); }
             paused.Add(row.Pid, h);
         }
         public void Resume(ProcRow row) { ResumeId(row.Pid); }
@@ -107,7 +108,7 @@ namespace AnirPC
             if (!IsPaused(pid)) return;
             var h = paused[pid];
             var status = NtResumeProcess(h);
-            if (status < 0 && WaitForSingleObject(h, 0) != 0) throw new InvalidOperationException($"ويندوز رفض الاستئناف (0x{status:X8}).");
+            if (status < 0 && WaitForSingleObject(h, 0) != 0) throw new InvalidOperationException(string.Format(Tr("ويندوز رفض الاستئناف (0x{0:X8})."),status));
             paused.Remove(pid);
             h.Dispose();
         }
@@ -116,7 +117,7 @@ namespace AnirPC
             using (var h = Exact(row, TerminateRight))
             {
                 if (!TerminateProcess(h, 1)) throw new Win32Exception(Marshal.GetLastWin32Error());
-                if (WaitForSingleObject(h, 3000) != 0) throw new InvalidOperationException("طلب الإنهاء اتبعت، لكن العملية لسه ما قفلتش.");
+                if (WaitForSingleObject(h, 3000) != 0) throw new InvalidOperationException(Tr("طلب الإنهاء اتبعت، لكن العملية لسه ما قفلتش."));
             }
             IsPaused(row.Pid);
         }

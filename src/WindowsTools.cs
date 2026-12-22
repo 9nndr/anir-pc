@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -83,10 +84,10 @@ namespace AnirPC
         }
         public static void Set(string path, bool block)
         {
-            if (block && (!AppPath.Blockable(path) || !File.Exists(path))) throw new InvalidOperationException("اختار ملف تشغيل محلي غير تابع للنظام.");
+            if (block && (!AppPath.Blockable(path) || !File.Exists(path))) throw new InvalidOperationException(Tr("اختار ملف تشغيل محلي غير تابع للنظام."));
             int old = List().FirstOrDefault(r=>string.Equals(r.Path,path,StringComparison.OrdinalIgnoreCase))?.Directions ?? 0;
             dynamic fw = New("HNetCfg.FwPolicy2");
-            if (block && !Active()) throw new InvalidOperationException("جدار الحماية مش مفعّل لاتصالك أو سياسة الجهاز تمنع القواعد المحلية.");
+            if (block && !Active()) throw new InvalidOperationException(Tr("جدار الحماية مش مفعّل لاتصالك أو سياسة الجهاز تمنع القواعد المحلية."));
             string key = Key(path);
             var added = new List<string>();
             try
@@ -110,7 +111,7 @@ namespace AnirPC
                     added.Add(name);
                 }
                 int now = List().FirstOrDefault(r=>string.Equals(r.Path,path,StringComparison.OrdinalIgnoreCase))?.Directions ?? 0;
-                if (now != (block ? 3 : 0)) throw new InvalidOperationException("القواعد ما ظهرتش بالحالة المطلوبة. حدّث القائمة.");
+                if (now != (block ? 3 : 0)) throw new InvalidOperationException(Tr("القواعد ما ظهرتش بالحالة المطلوبة. حدّث القائمة."));
             }
             catch
             {
@@ -139,10 +140,10 @@ namespace AnirPC
                 if (!p.WaitForExit(90000))
                 {
                     try { p.Kill(); p.WaitForExit(2000); } catch { }
-                    throw new TimeoutException("ويندوز ما رجعش بنتيجة في الوقت المحدد. حدّث القائمة قبل إعادة المحاولة.");
+                    throw new TimeoutException(Tr("ويندوز ما رجعش بنتيجة في الوقت المحدد. حدّث القائمة قبل إعادة المحاولة."));
                 }
                 var stdout = read.GetAwaiter().GetResult(); var stderr = errors.GetAwaiter().GetResult();
-                if (p.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr) ? "ويندوز رفض العملية ("+p.ExitCode+")." : Regex.Replace(stderr.Trim(), "\x1B\\[[0-?]*[ -/]*[@-~]", ""));
+                if (p.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr) ? Tr("ويندوز رفض العملية (")+p.ExitCode+")." : Regex.Replace(stderr.Trim(), "\x1B\\[[0-?]*[ -/]*[@-~]", ""));
                 return stdout.TrimStart('\uFEFF').Trim();
             }
         }
@@ -156,7 +157,7 @@ namespace AnirPC
         public static long Read(bool active = false)
         {
             string s = PS.Run((active ? Active : Local) + "if ($q) { [string]([uint64]$q.ThrottleRateAction) } else { '0' }");
-            if (!long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var value)) throw new InvalidOperationException("ويندوز ما رجعش بقيمة حد الإرسال.");
+            if (!long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var value)) throw new InvalidOperationException(Tr("ويندوز ما رجعش بقيمة حد الإرسال."));
             return value;
         }
         internal static bool Matches(long target,long actual) => target == 0 ? actual == 0 : actual > 0 && Math.Abs(actual-target) <= 8192;
@@ -168,7 +169,7 @@ namespace AnirPC
                 "elseif ($q) { Set-NetQosPolicy -Name $q.Name -ThrottleRateActionBitsPerSecond $rate | Out-Null } " +
                 "else { New-NetQosPolicy -Name 'ANIRPC-Default-Upload-v1' -Default -ThrottleRateActionBitsPerSecond $rate | Out-Null }", bps.ToString(CultureInfo.InvariantCulture));
             long actual=Read();
-            if (!Matches(bps,actual)) throw new InvalidOperationException("تعذّر التحقق إن ويندوز حفظ حد الإرسال. المطلوب: "+bps+" / المحفوظ: "+actual+" بت/ث.");
+            if (!Matches(bps,actual)) throw new InvalidOperationException(Tr("تعذّر التحقق إن ويندوز حفظ حد الإرسال. المطلوب: ")+bps+Tr(" / المحفوظ: ")+actual+Tr(" بت/ث."));
             try { return Matches(bps,Read(true)); } catch { return false; }
         }
     }
@@ -227,7 +228,7 @@ namespace AnirPC
         static bool IsBundle(InstalledRow r) => r.Id.IndexOf("_~_",StringComparison.Ordinal) >= 0;
         public static void RemovePackage(InstalledRow r, bool all)
         {
-            if (r.Protected) throw new InvalidOperationException("الحزمة دي محمية ومش ممكن تتشال من هنا.");
+            if (r.Protected) throw new InvalidOperationException(Tr("الحزمة دي محمية ومش ممكن تتشال من هنا."));
             string scope = all ? "-AllUsers " : "";
             string search = "Get-AppxPackage " + scope + "-PackageTypeFilter " + (IsBundle(r) ? "Bundle" : "Main") + " | Where-Object PackageFullName -eq $env:ANIRPC_INPUT" + (all ? Registered : "");
             PS.Run("$p = " + search + "; if (!$p) { throw 'Package not installed in this scope' }; " +
@@ -247,7 +248,7 @@ namespace AnirPC
             object loc=0, root=Type.Missing;
             int hwnd;
             dynamic desktop = windows.FindWindowSW(ref loc, ref root, 8, out hwnd, 1);
-            if (desktop == null || hwnd == 0) throw new InvalidOperationException("تعذّر فتح برنامج الإزالة بصلاحيات المستخدم العادي. استخدم إعدادات ويندوز.");
+            if (desktop == null || hwnd == 0) throw new InvalidOperationException(Tr("تعذّر فتح برنامج الإزالة بصلاحيات المستخدم العادي. استخدم إعدادات ويندوز."));
             desktop.Document.Application.ShellExecute(path,args,Path.GetDirectoryName(path),"open",1);
         }
         public static void StartDesktop(InstalledRow r)
@@ -257,13 +258,13 @@ namespace AnirPC
                 DesktopShell(Path.Combine(Environment.SystemDirectory,"msiexec.exe"),"/x " + guid.ToString("B"));
                 return;
             }
-            if (r.Kind != "Win32" || string.IsNullOrWhiteSpace(r.Command)) throw new InvalidOperationException("مفيش برنامج إزالة مسجّل للتطبيق ده. افتح إعدادات ويندوز.");
+            if (r.Kind != "Win32" || string.IsNullOrWhiteSpace(r.Command)) throw new InvalidOperationException(Tr("مفيش برنامج إزالة مسجّل للتطبيق ده. افتح إعدادات ويندوز."));
             IntPtr argv = CommandLineToArgvW(Environment.ExpandEnvironmentVariables(r.Command),out int argc);
             if (argv == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
             try
             {
                 var parts = Enumerable.Range(0,argc).Select(i=>Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv,i*IntPtr.Size))).ToArray();
-                if (parts.Length == 0 || !AppPath.Safe(parts[0]) || !File.Exists(parts[0])) throw new InvalidOperationException("أمر الإزالة مش مسار واضح لبرنامج مستقل. استخدم إعدادات ويندوز.");
+                if (parts.Length == 0 || !AppPath.Safe(parts[0]) || !File.Exists(parts[0])) throw new InvalidOperationException(Tr("أمر الإزالة مش مسار واضح لبرنامج مستقل. استخدم إعدادات ويندوز."));
                 DesktopShell(parts[0],string.Join(" ",parts.Skip(1).Select(Quote)));
             }
             finally { LocalFree(argv); }

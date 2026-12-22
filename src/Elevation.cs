@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -19,10 +20,10 @@ namespace AnirPC
             {
                 using(var p=Process.Start(new ProcessStartInfo(Application.ExecutablePath,arguments) {
                     WorkingDirectory=Path.GetDirectoryName(Application.ExecutablePath), UseShellExecute=true, Verb="runas"
-                })) return p==null?"ويندوز لم يؤكد تشغيل نسخة المسؤول.":null;
+                })) return p==null?Tr("ويندوز لم يؤكد تشغيل نسخة المسؤول."):null;
             }
-            catch(Win32Exception ex) when(ex.NativeErrorCode==1223) { return "صلاحيات المسؤول مرفوضة. البرنامج في وضع العرض فقط."; }
-            catch(Exception ex) { return "ويندوز ما قدرش يشغّل نسخة المسؤول: "+ex.Message; }
+            catch(Win32Exception ex) when(ex.NativeErrorCode==1223) { return Tr("صلاحيات المسؤول مرفوضة. البرنامج في وضع العرض فقط."); }
+            catch(Exception ex) { return Tr("ويندوز ما قدرش يشغّل نسخة المسؤول: ")+Explain(ex); }
         }
     }
 }

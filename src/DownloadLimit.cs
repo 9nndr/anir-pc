@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -46,7 +47,7 @@ namespace AnirPC
 
         static void CheckFile(string path)
         {
-            if (!File.Exists(path) || (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new InvalidOperationException("ملفات تحديد التنزيل ناقصة. شغّل المُثبِّت الرسمي تاني.");
+            if (!File.Exists(path) || (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new InvalidOperationException(Tr("ملفات تحديد التنزيل ناقصة. شغّل المُثبِّت الرسمي تاني."));
         }
         static void EnsureLoaded()
         {
@@ -54,11 +55,11 @@ namespace AnirPC
             {
                 if(loaded) return;
                 if(!Environment.Is64BitProcess || Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")?.Equals("ARM64",StringComparison.OrdinalIgnoreCase)==true)
-                    throw new PlatformNotSupportedException("تعريف تحديد التنزيل يحتاج ويندوز على معالج x64.");
+                    throw new PlatformNotSupportedException(Tr("تعريف تحديد التنزيل يحتاج ويندوز على معالج x64."));
                 string folder=Path.GetDirectoryName(Path.GetFullPath(typeof(DownloadLimit).Assembly.Location));
                 string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ANIR PC");
                 if(!string.Equals(folder,expected,StringComparison.OrdinalIgnoreCase) || (File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)
-                    throw new InvalidOperationException("ثبّت البرنامج في مكانه الافتراضي في Program Files لتشغيل تعريف التنزيل.");
+                    throw new InvalidOperationException(Tr("ثبّت البرنامج في مكانه الافتراضي في Program Files لتشغيل تعريف التنزيل."));
                 var library=Path.Combine(folder,Dll);
                 CheckFile(library);
                 CheckFile(Path.Combine(folder,"WinDivert64.sys"));
@@ -69,14 +70,14 @@ namespace AnirPC
         public static void Probe()
         {
             EnsureLoaded();
-            if(!WinDivertHelperCompileFilter(Filter,0,IntPtr.Zero,0,out var error,out var at)) throw new InvalidOperationException("مرشح تحديد التنزيل لم يبدأ: "+Marshal.PtrToStringAnsi(error)+" ("+at+").");
+            if(!WinDivertHelperCompileFilter(Filter,0,IntPtr.Zero,0,out var error,out var at)) throw new InvalidOperationException(Tr("مرشح تحديد التنزيل لم يبدأ: ")+Marshal.PtrToStringAnsi(error)+" ("+at+").");
             using(var h=WinDivertOpen("false",0,0,0))
                 if(h.IsInvalid) { int code=Marshal.GetLastWin32Error(); throw OpenError(code); }
         }
         static Exception OpenError(int code)
         {
-            string advice=code==5?"ويندوز رفض الصلاحية.":code==577||code==1275||code==1655?"ويندوز أو برنامج الحماية منع تحميل التعريف. سيب الحماية شغّالة.":"تعريف الشبكة ما اشتغلش على الجهاز ده.";
-            return new InvalidOperationException(advice+" حد التنزيل مش شغّال ("+code+").");
+            string advice=code==5?Tr("ويندوز رفض الصلاحية."):code==577||code==1275||code==1655?Tr("ويندوز أو برنامج الحماية منع تحميل التعريف. سيب الحماية شغّالة."):Tr("تعريف الشبكة ما اشتغلش على الجهاز ده.");
+            return new InvalidOperationException(advice+Tr(" حد التنزيل مش شغّال (")+code+").");
         }
         public void Set(long rate)
         {
@@ -128,7 +129,7 @@ namespace AnirPC
                     else { consecutive=0; Interlocked.Add(ref delivered,sent); }
                 }
             }
-            catch(Exception ex) { if(!stop.WaitOne(0)) failure="اتوقف حد التنزيل. رجع الاتصال من غير الحد. "+ex.Message; }
+            catch(Exception ex) { if(!stop.WaitOne(0)) failure=Tr("اتوقف حد التنزيل. رجع الاتصال من غير الحد. ")+ex.Message; }
             finally
             {
                 if(packet.IsAllocated) packet.Free(); if(addr!=IntPtr.Zero) Marshal.FreeHGlobal(addr);
@@ -143,7 +144,7 @@ namespace AnirPC
             stop.Set();
             Interlocked.Exchange(ref bps,0);
             if(h!=null&&!h.IsClosed) { try { if(!WinDivertShutdown(h,1)) CancelIoEx(h,IntPtr.Zero); } catch(ObjectDisposedException) { } }
-            if(!t.Join(3500)) throw new InvalidOperationException("ويندوز لسه بيوقف تعريف التنزيل. جرّب تاني بعد لحظة.");
+            if(!t.Join(3500)) throw new InvalidOperationException(Tr("ويندوز لسه بيوقف تعريف التنزيل. جرّب تاني بعد لحظة."));
             worker=null; handle=null;
         }
         public void Dispose() { Stop(); stop.Dispose(); }

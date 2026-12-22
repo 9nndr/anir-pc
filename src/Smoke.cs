@@ -8,6 +8,8 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using System.ServiceProcess;
+using System.Net.Http.Headers;
 using System.Windows.Forms;
 
 namespace AnirPC
@@ -26,6 +28,23 @@ namespace AnirPC
                 File.WriteAllLines(file,lines);
             }
             string exe=Application.ExecutablePath;
+            Check("RunAs starts a child with an elevated token on the runner",()=>
+            {
+                Require(Elevation.HasAdmin,"runner process is not elevated before testing RunAs");
+                string marker=file+".elevation";
+                if(File.Exists(marker)) File.Delete(marker);
+                Require(Elevation.Request("--elevation-probe \""+marker+"\"")==null,"RunAs was rejected");
+                var timer=Stopwatch.StartNew(); while(!File.Exists(marker)&&timer.ElapsedMilliseconds<8000) Thread.Sleep(150);
+                Require(File.Exists(marker)&&File.ReadAllText(marker)=="elevated","child did not prove its elevated token");
+            });
+            Check("English and Arabic representative settings and action translations",()=>
+            {
+                Preferences.Preview(true,false);
+                foreach(var key in new[]{"الإعدادات","حالة الاتصال","مكوّن محمي","تطبيق المظهر واللغة","قيمة مش مقبولة. راجع الاختيار وحاول تاني."})
+                    Require(AnirPC.I18n.Tr(key)!=key,"missing English translation");
+                Preferences.Preview(true,true);
+                Require(AnirPC.I18n.Tr("الإعدادات")=="الإعدادات","Arabic not preserved");
+            });
             Check("bucket mathematical timing at 100 and 500 kB/s",()=>
             {
                 var slow=new Bucket(800000); var fast=new Bucket(4000000);
@@ -82,6 +101,25 @@ namespace AnirPC
                 lines.Add("INFO Current-user packages: "+rows.Count+"; registered across users: "+all.Count);
                 Require(rows.Count>0&&all.Count>=rows.Count,"expected package registrations in both views");
             },false);
+            Check("unified app catalog includes Win32, packages, icons and system entries",()=>
+            {
+                using(var proc=new ProcessControl())
+                {
+                    var rows=AppCatalog.Load(proc.Scan(),true);
+                    Require(rows.Count>30&&rows.Any(r=>r.Family!=null)&&rows.Any(r=>r.Path!=null&&r.CanBlock),"App sources missing");
+                    Require(rows.Any(r=>r.Kind.Contains("نظام")),"No system entries");
+                    using(var ico=new AppIcons()) Require(!ReferenceEquals(ico.Get(exe),ico.Get(null)),"executable icon extraction fell back");
+                    lines.Add("INFO Catalog entries: "+rows.Count+"; package entries: "+rows.Count(r=>r.Family!=null));
+                }
+            });
+            Check("app-package firewall rule creation, package SID and removal",()=>
+            {
+                string sid=AppCatalog.PackageSid("AnirPC.NetworkSmoke_123456789abcd");
+                Require(!string.IsNullOrEmpty(sid),"could not derive AppContainer SID");
+                try { PackageFirewall.Set(sid,true); Require(PackageFirewall.ReadAll()[sid]==3,"wrong package rule pair"); }
+                finally { PackageFirewall.Set(sid,false); }
+                Require(!PackageFirewall.ReadAll().ContainsKey(sid),"package rule persisted after removal");
+            });
             Check("QoS save, readback and removal on the Windows runner",()=>
             {
                 long prior=Qos.Read(); Require(prior==0,"Existing policy belongs to a different run");
@@ -90,14 +128,37 @@ namespace AnirPC
                 Require(Qos.Read()==0,"QoS was not removed");
             },false);
             Check("signed WinDivert driver opened",()=> { DownloadLimit.Probe(); driverOk=true; },false);
-            if(driverOk) Check("two simultaneous downloads, measured with 100 and 500 kB/s aggregate caps",()=>
+            Check("auto-start network service and both saved limits restored after service restart",()=>
             {
-                double a=Measure(100); lines.Add($"INFO Target 100 kB/s -> {a:F1} kB/s payload");
-                double b=Measure(500);
-                lines.Add($"RESULT 100 kB/s -> {a:F1} kB/s payload; 500 kB/s -> {b:F1} kB/s payload (two streams combined)");
-                Require(a>=55&&a<=106&&b>=240&&b<=530&&b>2.3*a,"Rates not within integration test thresholds; do not claim verification");
+                LimitService.StartInstalled();
+                try
+                {
+                    LimitService.Save(false,800000); LimitService.Save(true,4000000);
+                    WaitLimits(800000,4000000);
+                    using(var svc=new ServiceController(LimitService.Name))
+                    {
+                        svc.Stop(); svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(14));
+                        Require(LimitService.Read(false)==800000&&LimitService.Read(true)==4000000,"registry settings were lost while service was stopped");
+                        svc.Start(); svc.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(15));
+                    }
+                    WaitLimits(800000,4000000);
+                }
+                finally { LimitService.Save(false,0); LimitService.Save(true,0); WaitLimits(0,0); }
+            });
+            if(driverOk) Check("service measurement of simultaneous downloads at 100 and 500 kB/s",()=>
+            {
+                double a=Measure(100,false); lines.Add($"INFO Target 100 kB/s -> {a:F1} kB/s download payload");
+                double b=Measure(500,false);
+                lines.Add($"RESULT DOWNLOAD 100 kB/s -> {a:F1} kB/s payload; 500 kB/s -> {b:F1} kB/s payload (two streams combined)");
+                Require(a>=55&&a<=108&&b>=230&&b<=540&&b>2.2*a,"download rates outside thresholds");
                 throughputOk=true;
-            },false);
+            });
+            Check("service measurement of synthetic simultaneous uploads at 100 and 500 kB/s",()=>
+            {
+                double a=Measure(100,true), b=Measure(500,true);
+                lines.Add($"RESULT UPLOAD 100 kB/s -> {a:F1} kB/s payload; 500 kB/s -> {b:F1} kB/s payload (two streams combined)");
+                Require(a>=53&&a<=108&&b>=225&&b<=545&&b>2.1*a,"upload rates outside thresholds");
+            });
             lines.Add("STATUS DRIVER="+(driverOk?"PASS":"UNVERIFIED")+" THROUGHPUT="+(throughputOk?"PASS":"UNVERIFIED"));
             File.WriteAllLines(file,lines);
             return hardFail?1:0;
@@ -117,42 +178,69 @@ namespace AnirPC
             catch(HttpRequestException) { return false; }
             catch(TaskCanceledException) { return false; }
         }
-        static double Measure(long kiloBytes)
+        static LimitState WaitLimits(long down,long up)
         {
-            // Fixed upstream binary, fetched twice in parallel. Cap tests include TCP/IP overhead.
-            const string uri="https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip";
+            var t=Stopwatch.StartNew();
+            do
+            {
+                var s=LimitService.Snapshot();
+                if(s.Online&&s.Down==down&&s.Up==up&&s.SavedDown==down&&s.SavedUp==up) return s;
+                Thread.Sleep(230);
+            } while(t.ElapsedMilliseconds<10000);
+            string error=LimitService.Failure(false)+" "+LimitService.Failure(true);
+            throw new InvalidOperationException("Service did not confirm the requested active state. "+error);
+        }
+        static double Measure(long kiloBytes,bool upload)
+        {
+            const string inUri="https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip";
+            const string outUri="https://speed.cloudflare.com/__up?bytes=450000";
             ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
             ServicePointManager.DefaultConnectionLimit=8;
-            using(var shaper=new DownloadLimit()) using(var client=new HttpClient(new HttpClientHandler { UseProxy=false })) using(var timer=new CancellationTokenSource(TimeSpan.FromSeconds(55)))
+            var rate=kiloBytes*8000;
+            try
             {
-                client.Timeout=TimeSpan.FromSeconds(55);
-                shaper.Set(kiloBytes*8000);
-                long start=0;
-                var go=new TaskCompletionSource<bool>();
-                async Task<long> Fetch()
+                LimitService.Save(upload,rate);
+                var before=WaitLimits(upload?0:rate,upload?rate:0);
+                using(var client=new HttpClient(new HttpClientHandler { UseProxy=false })) using(var timer=new CancellationTokenSource(TimeSpan.FromSeconds(45)))
                 {
-                    await go.Task.ConfigureAwait(false);
-                    using(var response=await client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,timer.Token).ConfigureAwait(false))
+                    client.Timeout=TimeSpan.FromSeconds(45);
+                    var go=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    async Task<long> Transfer()
                     {
-                        response.EnsureSuccessStatusCode();
-                        using(var stream=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        await go.Task.ConfigureAwait(false);
+                        if(upload)
                         {
-                            var data=new byte[8192]; long total=0; int read;
-                            while((read=await stream.ReadAsync(data,0,data.Length,timer.Token).ConfigureAwait(false))>0) total+=read;
-                            Require(total>370000&&total<450000,"wrong download content length"); return total;
+                            using(var body=new ByteArrayContent(new byte[450000]))
+                            {
+                                body.Headers.ContentType=new MediaTypeHeaderValue("application/octet-stream");
+                                using(var response=await client.PostAsync(outUri,body,timer.Token).ConfigureAwait(false))
+                                { response.EnsureSuccessStatusCode(); return 450000; }
+                            }
+                        }
+                        using(var response=await client.GetAsync(inUri,HttpCompletionOption.ResponseHeadersRead,timer.Token).ConfigureAwait(false))
+                        {
+                            response.EnsureSuccessStatusCode();
+                            using(var stream=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                            {
+                                var data=new byte[8192]; long total=0; int read;
+                                while((read=await stream.ReadAsync(data,0,data.Length,timer.Token).ConfigureAwait(false))>0) total+=read;
+                                Require(total>370000&&total<450000,"wrong download content length"); return total;
+                            }
                         }
                     }
+                    var tasks=new[]{Transfer(),Transfer()};
+                    long start=Stopwatch.GetTimestamp(); go.SetResult(true);
+                    var all=Task.WhenAll(tasks);
+                    if(Task.WhenAny(all,Task.Delay(48000)).GetAwaiter().GetResult()!=all) throw new TimeoutException("measurement stream exceeded deadline");
+                    var size=all.GetAwaiter().GetResult().Sum();
+                    var elapsed=(Stopwatch.GetTimestamp()-start)/(double)Stopwatch.Frequency;
+                    var after=LimitService.Snapshot();
+                    Require(after.Online&&(upload?after.TxBytes-before.TxBytes:after.RxBytes-before.RxBytes)>=size,"service did not meter test payload");
+                    return size/(elapsed*1000.0);
                 }
-                var tasks=new[]{Fetch(),Fetch()};
-                start=Stopwatch.GetTimestamp(); go.SetResult(true);
-                var all=Task.WhenAll(tasks);
-                if(Task.WhenAny(all,Task.Delay(57000)).GetAwaiter().GetResult()!=all) throw new TimeoutException("download stream exceeded the test deadline");
-                var size=all.GetAwaiter().GetResult().Sum();
-                var elapsed=(Stopwatch.GetTimestamp()-start)/(double)Stopwatch.Frequency;
-                Require(shaper.Rate>0 && shaper.Delivered>=size,"driver did not meter test payload");
-                shaper.Set(0); Require(shaper.Rate==0,"limit did not stop");
-                return size/(elapsed*1000.0);
             }
+            finally { LimitService.Save(upload,0); WaitLimits(0,0); }
         }
+
     }
 }

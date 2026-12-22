@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -28,7 +29,7 @@ namespace AnirPC
         {
             if(!Elevation.HasAdmin) throw new UnauthorizedAccessException();
             if(string.IsNullOrEmpty(sid)||!Regex.IsMatch(sid,@"^S-1-15-2(?:-[0-9]{1,10}){7}$",RegexOptions.IgnoreCase)) throw new ArgumentException("Invalid package SID.");
-            if(block&&!Firewall.Active()) throw new InvalidOperationException("جدار الحماية مش مفعّل لاتصالك أو سياسة الجهاز تمنع القواعد المحلية.");
+            if(block&&!Firewall.Active()) throw new InvalidOperationException(Tr("جدار الحماية مش مفعّل لاتصالك أو سياسة الجهاز تمنع القواعد المحلية."));
             var state=ReadAll(); state.TryGetValue(sid,out var old);
             string code="$sid=$env:ANIRPC_INPUT; $prefix='"+Prefix+"'; $group='"+Group+"'; $new=@(); try { ";
             foreach(int dir in new[]{1,2})
@@ -41,7 +42,7 @@ namespace AnirPC
             code+="} catch { foreach($n in $new) { Remove-NetFirewallRule -Name $n -ErrorAction SilentlyContinue }; throw }";
             PS.Run(code,sid);
             ReadAll().TryGetValue(sid,out int now);
-            if(now!=(block?3:0)) throw new InvalidOperationException("القواعد ما ظهرتش بالحالة المطلوبة. حدّث القائمة.");
+            if(now!=(block?3:0)) throw new InvalidOperationException(Tr("القواعد ما ظهرتش بالحالة المطلوبة. حدّث القائمة."));
         }
     }
 }

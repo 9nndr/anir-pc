@@ -21,6 +21,9 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Installer exit code $($setup.ExitCode)" }
           $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
           if (!(Test-Path $exe)) { throw 'Installed program not found' }
+          $svc=Get-CimInstance Win32_Service -Filter "Name='AnirPCNetwork'"
+          if ($svc.StartMode -ne 'Auto') { throw 'Network service is not set to start at boot' }
+          $svc | Format-List Name,State,StartMode
       - name: Test Windows operations and measured download speeds
         shell: powershell
         run: |
@@ -38,10 +41,13 @@ jobs:
           $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
           if (!(Test-Path $exe)) { throw 'Cannot render without installing first' }
           $shots = Join-Path (Resolve-Path 'out').Path 'screens'
-          $preview = Start-Process $exe -ArgumentList "--screens `"$shots`"" -Wait -PassThru
-          Get-ChildItem $shots
-          if ($preview.ExitCode -ne 0) { throw 'Native UI snapshot failed' }
-          if ((Get-ChildItem $shots -Filter '*.png').Count -ne 5) { throw 'Missing native UI snapshots' }
+          foreach ($mode in @('screens','screens-en','screens-readonly')) {
+            $dir=Join-Path $shots $mode
+            $preview = Start-Process $exe -ArgumentList "--$mode `"$dir`"" -Wait -PassThru
+            Get-ChildItem $dir
+            if ($preview.ExitCode -ne 0) { throw "Native UI snapshot failed: $mode" }
+            if ((Get-ChildItem $dir -Filter '*.png').Count -ne 6) { throw "Missing native UI snapshots: $mode" }
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -49,5 +55,6 @@ jobs:
           path: |
             out/dist/*
             out/verification.txt
-            out/screens/*.png
+            out/screens/**/*.png
+            out/screens/**/*.txt
           if-no-files-found: error

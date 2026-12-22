@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.IO;
 using System.Linq;
@@ -28,13 +29,13 @@ namespace AnirPC
             if(!screens && !elevated)
             {
                 if(!args.Contains("--uac-requested")) { startupMessage=Elevation.Request(); if(startupMessage==null) return 0; }
-                else startupMessage="ويندوز فتح البرنامج بدون صلاحيات المسؤول. جرّب طلب الصلاحيات تاني.";
+                else startupMessage=Tr("ويندوز فتح البرنامج بدون صلاحيات المسؤول. جرّب طلب الصلاحيات تاني.");
             }
             // Separate token-scoped instances: the elevated process can launch before the read-only one exits.
             using(var mutex=new Mutex(true,@"Local\ANIR.PC.Dashboard.v1."+(elevated?"Admin":"Read"),out bool first))
             {
-                if(!first) { MessageBox.Show("ANIR PC مفتوح بالفعل.","ANIR PC",MessageBoxButtons.OK,MessageBoxIcon.Information); return 0; }
-                Application.ThreadException+=(s,e)=>MessageBox.Show("حصل خطأ غير متوقع: "+e.Exception.Message,"ANIR PC",MessageBoxButtons.OK,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1,MessageBoxOptions.RightAlign|MessageBoxOptions.RtlReading);
+                if(!first) { MessageBox.Show(Tr("ANIR PC مفتوح بالفعل."),"ANIR PC",MessageBoxButtons.OK,MessageBoxIcon.Information); return 0; }
+                Application.ThreadException+=(s,e)=>MessageBox.Show(Tr("حصل خطأ غير متوقع: ")+Explain(e.Exception),"ANIR PC",MessageBoxButtons.OK,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1,Preferences.Arabic?MessageBoxOptions.RightAlign|MessageBoxOptions.RtlReading:0);
                 if(screens)
                 {
                     int code=0;

@@ -1,3 +1,4 @@
+using static AnirPC.I18n;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -134,12 +135,12 @@ namespace AnirPC
             foreach(var r in Installed.Desktop())
             {
                 string path=FindDesktopExe(r,shortcuts);
-                Put(new CatalogRow {Name=r.Name,Path=path,Icon=r.IconLocation??path,Kind="برنامج مثبّت",CanBlock=path!=null});
+                Put(new CatalogRow {Name=r.Name,Path=path,Icon=r.IconLocation??path,Kind=Tr("برنامج مثبّت"),CanBlock=path!=null});
             }
             foreach(var item in shortcuts)
-                Put(new CatalogRow {Name=item.Key,Path=item.Value,Icon=item.Value,Kind="قائمة ابدأ",CanBlock=true});
+                Put(new CatalogRow {Name=item.Key,Path=item.Value,Icon=item.Value,Kind=Tr("قائمة ابدأ"),CanBlock=true});
             foreach(var p in processes)
-                Put(new CatalogRow {Name=p.Name,Path=p.Path,Icon=p.Path,Kind=p.SessionKind=="النظام / جلسة أخرى"||!AppPath.Safe(p.Path)?"عملية نظام / مشتركة":"عملية شغّالة",
+                Put(new CatalogRow {Name=p.Name,Path=p.Path,Icon=p.Path,Kind=p.SessionKind==Tr("النظام / جلسة أخرى")||!AppPath.Safe(p.Path)?Tr("عملية نظام / مشتركة"):Tr("عملية شغّالة"),
                     CanBlock=AppPath.Blockable(p.Path)&&File.Exists(p.Path)});
             var packages=new List<InstalledRow>();
             try { packages=Installed.Apps(admin); } catch { try { packages=Installed.Apps(false); } catch { } }
@@ -149,11 +150,11 @@ namespace AnirPC
                 if(string.IsNullOrWhiteSpace(p.Family)) continue;
                 string sid=PackageSid(p.Family);
                 bool networkProtected=Regex.IsMatch(p.Family,"(SecHealth|BrokerPlugin|ShellExperience|StartMenuExperience|Windows\\.Client|immersivecontrolpanel|LockApp|CloudExperience)",RegexOptions.IgnoreCase);
-                Put(new CatalogRow {Name=p.FriendlyName??p.Name,Family=p.Family,Sid=sid,Kind=p.Protected?"حزمة نظام":"حزمة ويندوز",Icon=AppIcon(p),CanBlock=sid!=null&&!networkProtected});
+                Put(new CatalogRow {Name=p.FriendlyName??p.Name,Family=p.Family,Sid=sid,Kind=p.Protected?Tr("حزمة نظام"):Tr("حزمة ويندوز"),Icon=AppIcon(p),CanBlock=sid!=null&&!networkProtected});
             }
             try
             {
-                foreach(var b in Firewall.List()) Put(new CatalogRow {Name=Path.GetFileNameWithoutExtension(b.Path),Path=b.Path,Icon=b.Path,Kind="قاعدة محفوظة",Directions=b.Directions,CanBlock=AppPath.Blockable(b.Path)&&File.Exists(b.Path)});
+                foreach(var b in Firewall.List()) Put(new CatalogRow {Name=Path.GetFileNameWithoutExtension(b.Path),Path=b.Path,Icon=b.Path,Kind=Tr("قاعدة محفوظة"),Directions=b.Directions,CanBlock=AppPath.Blockable(b.Path)&&File.Exists(b.Path)});
             }
             catch { }
             if(admin) try
@@ -161,7 +162,7 @@ namespace AnirPC
                 var blocked=PackageFirewall.ReadAll();
                 foreach(var row in map.Values.Where(r=>r.Sid!=null)) if(blocked.TryGetValue(row.Sid,out var dirs)) row.Directions=dirs;
                 foreach(var b in blocked.Where(b=>!map.Values.Any(r=>string.Equals(r.Sid,b.Key,StringComparison.OrdinalIgnoreCase))))
-                    Put(new CatalogRow { Name=b.Key,Family=b.Key,Sid=b.Key,Kind="قاعدة لحزمة مش موجودة",Directions=b.Value });
+                    Put(new CatalogRow { Name=b.Key,Family=b.Key,Sid=b.Key,Kind=Tr("قاعدة لحزمة مش موجودة"),Directions=b.Value });
             }
             catch { }
             return map.Values.OrderByDescending(r=>r.Directions>0).ThenBy(r=>r.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
