@@ -31,11 +31,7 @@ namespace AnirPC
             Check("RunAs starts a child with an elevated token on the runner",()=>
             {
                 Require(Elevation.HasAdmin,"runner process is not elevated before testing RunAs");
-                string marker=file+".elevation";
-                if(File.Exists(marker)) File.Delete(marker);
-                Require(Elevation.Request("--elevation-probe \""+marker+"\"")==null,"RunAs was rejected");
-                var timer=Stopwatch.StartNew(); while(!File.Exists(marker)&&timer.ElapsedMilliseconds<8000) Thread.Sleep(150);
-                Require(File.Exists(marker)&&File.ReadAllText(marker)=="elevated","child did not prove its elevated token");
+                Require(Elevation.ProbeRelaunch(),"RunAs child did not exit with an elevated token");
             });
             Check("English and Arabic representative settings and action translations",()=>
             {
@@ -231,7 +227,7 @@ namespace AnirPC
                     var tasks=new[]{Transfer(),Transfer()};
                     long start=Stopwatch.GetTimestamp(); go.SetResult(true);
                     var all=Task.WhenAll(tasks);
-                    if(Task.WhenAny(all,Task.Delay(48000)).GetAwaiter().GetResult()!=all) throw new TimeoutException("measurement stream exceeded deadline");
+                    if(Task.WhenAny(all,Task.Delay(48000)).GetAwaiter().GetResult()!=all) throw new System.TimeoutException("measurement stream exceeded deadline");
                     var size=all.GetAwaiter().GetResult().Sum();
                     var elapsed=(Stopwatch.GetTimestamp()-start)/(double)Stopwatch.Frequency;
                     var after=LimitService.Snapshot();

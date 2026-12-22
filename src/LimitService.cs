@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
@@ -85,11 +87,13 @@ namespace AnirPC
             {
                 try
                 {
-                    using(var server=new NamedPipeServerStream(PipeName,PipeDirection.Out,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,0,512,acl))
+                    using(var server=new NamedPipeServerStream(PipeName,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,0,512,acl))
                     {
                         var pending=server.BeginWaitForConnection(null,null);
                         if(WaitHandle.WaitAny(new[]{pending.AsyncWaitHandle,stop})!=0) return;
                         server.EndWaitForConnection(pending);
+                        var command=new byte[1]; var read=server.ReadAsync(command,0,1);
+                        if(!read.Wait(550)||read.Result!=1||command[0]!=1) continue;
                         var data=Encoding.UTF8.GetBytes(string.Join("|",new[]{inbound.Rate,outbound.Rate,inbound.Delivered,outbound.Delivered})+"\n");
                         server.Write(data,0,data.Length);
                     }
@@ -99,14 +103,34 @@ namespace AnirPC
         }
         protected override void OnStop() { stop.Set(); supervisor?.Join(9000); pipe?.Join(1000); }
         protected override void OnShutdown() { OnStop(); base.OnShutdown(); }
+        [StructLayout(LayoutKind.Sequential)] struct ServiceStatus { public uint Type,State,Controls,Win32Exit,ServiceExit,Checkpoint,WaitHint,Pid,Flags; }
+        [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr OpenSCManager(string computer,string database,uint access);
+        [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr OpenService(IntPtr scm,string name,uint access);
+        [DllImport("advapi32.dll",SetLastError=true)] static extern bool QueryServiceStatusEx(IntPtr service,int level,out ServiceStatus status,int size,out int needed);
+        [DllImport("advapi32.dll")] static extern bool CloseServiceHandle(IntPtr handle);
+        [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe,out uint pid);
+        static bool TrustedServer(SafePipeHandle handle)
+        {
+            if(!GetNamedPipeServerProcessId(handle,out var pid)||pid==0) return false;
+            IntPtr scm=OpenSCManager(null,null,1); if(scm==IntPtr.Zero) return false;
+            try
+            {
+                IntPtr service=OpenService(scm,Name,4); if(service==IntPtr.Zero) return false;
+                try { return QueryServiceStatusEx(service,0,out var status,Marshal.SizeOf(typeof(ServiceStatus)),out _)&&status.State==4&&status.Pid==pid; }
+                finally { CloseServiceHandle(service); }
+            }
+            finally { CloseServiceHandle(scm); }
+        }
         internal static LimitState Snapshot()
         {
             var s=new LimitState{SavedDown=Read(false),SavedUp=Read(true)};
             try
             {
-                using(var cli=new NamedPipeClientStream(".",PipeName,PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification))
+                using(var cli=new NamedPipeClientStream(".",PipeName,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification))
                 {
                     cli.Connect(350);
+                    if(!TrustedServer(cli.SafePipeHandle)) return s;
+                    cli.WriteByte(1);
                     byte[] buffer=new byte[128]; var read=cli.ReadAsync(buffer,0,buffer.Length);
                     if(!read.Wait(400)||read.Result==0) return s;
                     string[] p=Encoding.UTF8.GetString(buffer,0,read.Result).Trim().Split('|');

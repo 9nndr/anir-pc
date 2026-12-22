@@ -47,7 +47,7 @@ namespace AnirPC
         CheckBox allUsers;
         ComboBox appType, adapters;
         Button stop, pause, resume, block, unblock, remove, enforce;
-        Label rx, tx, qosStatus, linkStatus;
+        Label rx, tx, linkStatus;
         TextBox log;
         Plot plot;
         double lastSample;

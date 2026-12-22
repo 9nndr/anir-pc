@@ -18,8 +18,7 @@ namespace AnirPC
                 System.ServiceProcess.ServiceBase.Run(new LimitService()); return 0;
             }
             if(args.SequenceEqual(new[]{"--test-sleep"})) { Thread.Sleep(TimeSpan.FromSeconds(75)); return 0; }
-            if(args.Length==2 && args[0]=="--elevation-probe" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")
-            { File.WriteAllText(args[1],Elevation.HasAdmin?"elevated":"not elevated"); return Elevation.HasAdmin?0:1; }
+            if(args.SequenceEqual(new[]{"--elevation-probe"})) return Elevation.HasAdmin?0:5;
             Preferences.Read();
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             if(args.Length==2 && args[0]=="--self-test" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true") return Smoke.Run(args[1]);

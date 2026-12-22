@@ -193,7 +193,7 @@ namespace AnirPC
     {
         const string Key = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         const string Protect = "^(Microsoft\\.(WindowsStore|StorePurchaseApp|DesktopAppInstaller|Windows\\.SecHealthUI|SecHealthUI|AAD\\.BrokerPlugin|Windows\\.ShellExperienceHost|Windows\\.StartMenuExperienceHost|Windows\\.CloudExperienceHost|Windows\\.Search|Windows\\.Client\\..+|WindowsAppRuntime.*|MicrosoftEdge.*)|windows\\.immersivecontrolpanel)$";
-        public static List<InstalledRow> Desktop()
+        public static List<InstalledRow> Desktop(bool includeSystem=false)
         {
             var rows = new List<InstalledRow>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var hive in new[]{RegistryHive.LocalMachine, RegistryHive.CurrentUser})
@@ -204,7 +204,7 @@ namespace AnirPC
                 foreach (var id in uninstall.GetSubKeyNames())
                 using (var key = uninstall.OpenSubKey(id))
                 {
-                    if (key == null || Convert.ToString(key.GetValue("SystemComponent", 0)) == "1" || key.GetValue("ParentKeyName") != null || key.GetValue("ReleaseType") != null) continue;
+                    if (key == null || !includeSystem && Convert.ToString(key.GetValue("SystemComponent", 0)) == "1" || key.GetValue("ParentKeyName") != null || key.GetValue("ReleaseType") != null) continue;
                     string name = Convert.ToString(key.GetValue("DisplayName"));
                     string command = Convert.ToString(key.GetValue("UninstallString"));
                     if (string.IsNullOrWhiteSpace(name) || !seen.Add(name+"|"+id+"|"+command)) continue;

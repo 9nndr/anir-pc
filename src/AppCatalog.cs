@@ -132,7 +132,7 @@ namespace AnirPC
                 else { old.Directions|=row.Directions; if(!string.IsNullOrWhiteSpace(row.Icon)) old.Icon=row.Icon; }
             }
             var shortcuts=Shortcuts();
-            foreach(var r in Installed.Desktop())
+            foreach(var r in Installed.Desktop(true))
             {
                 string path=FindDesktopExe(r,shortcuts);
                 Put(new CatalogRow {Name=r.Name,Path=path,Icon=r.IconLocation??path,Kind=Tr("برنامج مثبّت"),CanBlock=path!=null});
