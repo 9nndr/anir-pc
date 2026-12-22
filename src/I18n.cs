@@ -6,6 +6,12 @@ namespace AnirPC
 {
     static class I18n
     {
+        public static string[] Missing()
+        {
+            var bad=new List<string>();
+            foreach(var pair in English) if(string.IsNullOrWhiteSpace(pair.Value)||pair.Value==pair.Key) bad.Add(pair.Key);
+            return bad.ToArray();
+        }
         public static string Tr(string key)=>Preferences.Arabic||!English.TryGetValue(key,out var value)?key:value;
         public static string Explain(Exception error)
         {

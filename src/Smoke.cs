@@ -37,7 +37,9 @@ namespace AnirPC
             Check("English and Arabic representative settings and action translations",()=>
             {
                 Preferences.Preview(true,false);
-                foreach(var key in new[]{Tr("الإعدادات"),Tr("حالة الاتصال"),Tr("مكوّن محمي"),Tr("تطبيق المظهر واللغة"),"قيمة مش مقبولة. راجع الاختيار وحاول تاني."})
+                var missing=AnirPC.I18n.Missing();
+                Require(missing.Length==0,"untranslated keys: "+string.Join(", ",missing));
+                foreach(var key in new[]{"الإعدادات","حالة الاتصال","مكوّن محمي","تطبيق المظهر واللغة","قيمة مش مقبولة. راجع الاختيار وحاول تاني."})
                     Require(AnirPC.I18n.Tr(key)!=key,"missing English translation: "+key+" (Arabic flag="+Preferences.Arabic+")");
                 Preferences.Preview(true,true);
                 Require(AnirPC.I18n.Tr("الإعدادات")==Tr("الإعدادات"),"Arabic not preserved");
