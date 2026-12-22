@@ -12,7 +12,7 @@
     <Product>ANIR PC</Product>
     <Description>Windows desktop controls</Description>
     <Company>ANIR</Company>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>anir.ico</ApplicationIcon>
     <GenerateBindingRedirectsOutputType>false</GenerateBindingRedirectsOutputType>

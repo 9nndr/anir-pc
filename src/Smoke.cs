@@ -44,6 +44,22 @@ namespace AnirPC
                 Preferences.Preview(true,true);
                 Require(AnirPC.I18n.Tr("الإعدادات")==Tr("الإعدادات"),"Arabic not preserved");
             });
+            Check("multi-select planning separates eligible, protected and already-handled rows",()=>
+            {
+                var rows=new List<CatalogRow>
+                {
+                    new CatalogRow{Name="plain",Path=@"C:\Windows\notepad.exe",CanBlock=true},
+                    new CatalogRow{Name="pkg",Family="Vendor.App_1",Sid="S-1-15-2-1-2-3-4-5-6-7",CanBlock=true},
+                    new CatalogRow{Name="protected",Path=@"C:\Windows\System32\svchost.exe",CanBlock=false},
+                    new CatalogRow{Name="already",Path=@"C:\Tools\a.exe",CanBlock=true,Directions=3}
+                };
+                var block=Batch.PlanBlock(rows);
+                Require(block.Eligible.Count==2&&block.Skipped==1&&block.Already==1,"wrong block plan");
+                var unblock=Batch.PlanUnblock(rows);
+                Require(unblock.Eligible.Count==1&&unblock.Already==3,"wrong unblock plan");
+                var procs=new List<ProcRow>{new ProcRow{Pid=1,Manage=true},new ProcRow{Pid=2,Manage=false}};
+                Require(Batch.PlanProcesses(procs,true).Count==1&&Batch.PlanProcesses(procs,false).Count==0,"wrong process plan");
+            });
             Check("bucket mathematical timing at 100 and 500 kB/s",()=>
             {
                 var slow=new Bucket(800000); var fast=new Bucket(4000000);

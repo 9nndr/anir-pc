@@ -47,7 +47,7 @@ namespace AnirPC
         List<InstalledRow> installed=new List<InstalledRow>();
         CheckBox allUsers;
         ComboBox appType, adapters;
-        Button stop, pause, resume, block, unblock, remove, enforce;
+        Button stop, pause, resume, block, unblock, remove, enforce, selectAll, clearSel;
         Label rx, tx, linkStatus;
         TextBox log;
         Plot plot;
@@ -193,12 +193,14 @@ namespace AnirPC
                 stop=ButtonOf(Tr("إنهاء العملية"),()=>ProcessAction(0),112,destructive:true); pause=ButtonOf(Tr("تعليق"),()=>ProcessAction(1),81); resume=ButtonOf(Tr("استئناف"),()=>ProcessAction(2),86);
                 actions.Controls.Add(pause); actions.Controls.Add(resume); actions.Controls.Add(stop);
                 block=ButtonOf(Tr("حظر النت"),BlockProcess,100); actions.Controls.Add(block);
+                AddSelectionButtons(filters,actions);
             }
             else if (id==1)
             {
                 enforce=ButtonOf(Tr("حظر المحدد"),BlockSelected,114,true); actions.Controls.Add(enforce);
                 unblock=ButtonOf(Tr("إلغاء الحظر"),Unblock,110); actions.Controls.Add(unblock);
                 var pick=ButtonOf(Tr("اختيار ملف تشغيل"),PickBlock,143); pick.Enabled=elevated; actions.Controls.Add(pick);
+                AddSelectionButtons(filters,actions);
             }
             else
             {
@@ -223,9 +225,9 @@ namespace AnirPC
         }
         DataGridView NewGrid()
         {
-            var g=new DataGridView { Dock=DockStyle.Fill, Margin=Padding.Empty, RightToLeft=Direction, ReadOnly=true, MultiSelect=false, RowHeadersVisible=false, ShowCellToolTips=true,
+            var g=new DataGridView { Dock=DockStyle.Fill, Margin=Padding.Empty, RightToLeft=Direction, ReadOnly=true, RowHeadersVisible=false, ShowCellToolTips=true,
                 AllowUserToAddRows=false, AllowUserToDeleteRows=false, AllowUserToResizeRows=false, AllowUserToOrderColumns=false, BorderStyle=BorderStyle.FixedSingle,
-                SelectionMode=DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill, EnableHeadersVisualStyles=false,
+                SelectionMode=DataGridViewSelectionMode.FullRowSelect, MultiSelect=true, AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill, EnableHeadersVisualStyles=false,
                 BackgroundColor=Surface, GridColor=Line, CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal, ScrollBars=ScrollBars.Vertical,
                 ColumnHeadersHeight=39, ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing, AccessibleName=Tr("النتائج") };
             g.RowTemplate.Height=33;
@@ -286,43 +288,108 @@ namespace AnirPC
             grid.ResumeLayout(); SelectionState();
         }
         T Selected<T>() where T:class => grid?.CurrentRow?.Tag as T;
+        List<T> SelectedMany<T>() where T:class => grid==null?new List<T>():grid.SelectedRows.Cast<DataGridViewRow>().Select(r=>r.Tag as T).Where(x=>x!=null).ToList();
+        void AddSelectionButtons(FlowLayoutPanel filters,FlowLayoutPanel actions)
+        {
+            selectAll=ButtonOf(Tr("تحديد الكل"),()=>{SelectVisible();return Task.CompletedTask;},96); filters.Controls.Add(selectAll);
+            clearSel=ButtonOf(Tr("إلغاء التحديد"),()=>{grid?.ClearSelection();SelectionState();return Task.CompletedTask;},104); filters.Controls.Add(clearSel);
+        }
+        void SelectVisible()
+        {
+            if(grid==null||busy) return;
+            grid.ClearSelection();
+            foreach(DataGridViewRow row in grid.Rows) if(row.Visible) row.Selected=true;
+            SelectionState();
+        }
         void SelectionState()
         {
             if(busy) return;
             if(section==0)
             {
-                var r=Selected<ProcRow>(); bool managed=elevated&&r?.Manage==true; bool held=managed && control.IsPaused(r.Pid);
-                if(stop!=null) stop.Enabled=managed;
-                if(pause!=null) pause.Enabled=managed&&!held;
-                if(resume!=null) resume.Enabled=held;
-                if(block!=null) block.Enabled=elevated&&r!=null&&AppPath.Blockable(r.Path)&&File.Exists(r.Path);
+                var rows=SelectedMany<ProcRow>(); var ready=Batch.PlanProcesses(rows,elevated);
+                bool anyPaused=ready.Any(r=>control.IsPaused(r.Pid));
+                if(stop!=null) stop.Enabled=ready.Count>0;
+                if(pause!=null) pause.Enabled=ready.Count>0;
+                if(resume!=null) resume.Enabled=anyPaused;
+                if(block!=null) block.Enabled=elevated&&rows.Any(r=>AppPath.Blockable(r.Path)&&File.Exists(r.Path));
+                if(stop!=null) stop.Text=Counted(Tr("إنهاء العملية"),ready.Count);
+                if(pause!=null) pause.Text=Counted(Tr("تعليق"),ready.Count);
+                if(resume!=null) resume.Text=Counted(Tr("استئناف"),ready.Count);
             }
             if(section==1 && unblock!=null)
             {
-                var r=Selected<CatalogRow>(); unblock.Enabled=elevated&&r!=null&&r.Directions>0;
-                enforce.Enabled=elevated&&r!=null&&r.Directions!=3&&(r.CanBlock||string.IsNullOrWhiteSpace(r.Path)&&r.Family==null);
+                var rows=SelectedMany<CatalogRow>();
+                var toBlock=Batch.PlanBlock(rows); var toUnblock=Batch.PlanUnblock(rows);
+                unblock.Enabled=elevated&&toUnblock.Eligible.Count>0;
+                enforce.Enabled=elevated&&toBlock.Eligible.Count>0;
+                enforce.Text=Counted(Tr("حظر المحدد"),toBlock.Eligible.Count);
+                unblock.Text=Counted(Tr("إلغاء الحظر"),toUnblock.Eligible.Count);
             }
             if(section==2 && remove!=null) { var r=Selected<InstalledRow>(); remove.Enabled=elevated&&r!=null&&!r.Protected&&(r.Kind!="Win32"||!string.IsNullOrWhiteSpace(r.Command)); }
         }
+        static string Counted(string label,int count)=>count>1?label+" ("+count+")":label;
         async Task ProcessAction(int action)
         {
-            var row=Selected<ProcRow>(); if(!elevated||row?.Manage!=true) return;
-            if(action!=2&&!Confirm(action==0?Tr("إنهاء العملية"):Tr("تعليق العملية"),row.Name+"  ("+row.Pid+")",action==0?Tr("لو فيه شغل مش محفوظ، ممكن يضيع."):Tr("التطبيق هيتوقف عن الاستجابة لحد ما تضغط استئناف."),action==0?Tr("إنهاء"):Tr("تعليق"),action==0)) return;
+            var rows=SelectedMany<ProcRow>(); if(!elevated||rows.Count==0) return;
+            var ready=Batch.PlanProcesses(rows,elevated);
+            int skipped=rows.Count-ready.Count;
+            if(ready.Count==0) { status.Text=Tr("مفيش عنصر قابل للتنفيذ في التحديد."); return; }
+            string title=action==0?Tr("إنهاء العملية"):action==1?Tr("تعليق العملية"):Tr("استئناف العملية");
+            string body=ready.Count==1?ready[0].Name+"  ("+ready[0].Pid+")  "+Tr(action==0?"لو فيه شغل مش محفوظ، ممكن يضيع.":action==1?Tr("التطبيق هيتوقف عن الاستجابة لحد ما تضغط استئناف."):Tr("هيرجع يشتغل عادي.")):
+                string.Format(Tr("هيتم تنفيذ الأمر على {0} عملية. {1} عملية محمية أو خارج جلستك هتتخطى."),ready.Count,skipped);
+            if(action!=2&&!Confirm(title,ready.Count==1?ready[0].Name+"  ("+ready[0].Pid+")":Tr("العمليات المحددة"),body,action==0?Tr("إنهاء"):Tr("تعليق"),action==0)) return;
             await Run(()=>
             {
-                if(action==0) control.Kill(row); else if(action==1) control.Pause(row); else control.Resume(row);
-                return (action==0?Tr("انتهت العملية: "):action==1?Tr("اتعلّقت العملية: "):Tr("اتستأنفت العملية: "))+row.Name;
+                int done=0,failed=0;
+                foreach(var row in ready)
+                {
+                    try { if(action==0) control.Kill(row); else if(action==1) control.Pause(row); else control.Resume(row); done++; }
+                    catch(Exception) { failed++; }
+                }
+                return string.Format(Tr("اتنفذ على {0} من {1}. فشل {2}. اتخطى {3} محمي."),done,rows.Count,failed,skipped);
             },null,true);
             await RefreshTable();
         }
-        async Task BlockProcess() { var r=Selected<ProcRow>(); if(elevated&&r!=null&&AppPath.Blockable(r.Path)) await BlockPath(r.Path); }
+        async Task BlockProcess()
+        {
+            var rows=SelectedMany<ProcRow>().Where(r=>AppPath.Blockable(r.Path)&&File.Exists(r.Path)).ToList();
+            if(!elevated||rows.Count==0) return;
+            var paths=rows.Select(r=>r.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if(!Confirm(Tr("حظر اتصال التطبيق"),paths.Count==1?paths[0]:Tr("العمليات المحددة"),
+                string.Format(Tr("هيتم حظر {0} ملف تشغيل في الاتجاهين. الحظر بيفضل بعد إعادة التشغيل وتقدر تلغيه من شاشة حظر التطبيقات."),paths.Count),Tr("حظر"))) return;
+            await Run(()=>
+            {
+                int done=0,failed=0;
+                foreach(var path in paths) { try { Firewall.Set(path,true); done++; } catch(Exception) { failed++; } }
+                return string.Format(Tr("اتحفظ حظر {0} ملف. فشل {1}."),done,failed);
+            },null,true);
+            if(section==1) await RefreshTable();
+        }
         async Task BlockSelected()
         {
-            var r=Selected<CatalogRow>(); if(!elevated||r==null) return;
-            if(!r.CanBlock) { if(string.IsNullOrWhiteSpace(r.Path)&&r.Family==null) await PickBlock(); return; }
-            if(r.Sid==null) { await BlockPath(r.Path); return; }
-            if(!Confirm(Tr("حظر اتصال التطبيق"),r.Name,Tr("القاعدة هتفضل بعد إعادة التشغيل. إلغاء الحظر متاح من نفس القائمة."),Tr("حظر"))) return;
-            await Run(()=> { PackageFirewall.Set(r.Sid,true); return Tr("اتحفظ حظر الحزمة: ")+r.Name; }); await RefreshTable();
+            var rows=SelectedMany<CatalogRow>(); if(!elevated||rows.Count==0) return;
+            var plan=Batch.PlanBlock(rows);
+            if(plan.Eligible.Count==0)
+            {
+                if(rows.Count==1&&string.IsNullOrWhiteSpace(rows[0].Path)&&rows[0].Family==null) { await PickBlock(); return; }
+                status.Text=plan.Already>0?Tr("كل التحديد محظور بالفعل."):Tr("مفيش عنصر قابل للتنفيذ في التحديد.");
+                return;
+            }
+            string title=plan.Eligible.Count==1?Tr("حظر اتصال التطبيق"):Tr("حظر التطبيقات المحددة");
+            string body=plan.Eligible.Count==1?plan.Eligible[0].Name+"  "+Tr("القاعدة هتفضل بعد إعادة التشغيل. إلغاء الحظر متاح من نفس القائمة."):
+                string.Format(Tr("هيتم حظر {0} تطبيق في الاتجاهين. {1} عنصر محمي أو غير مدعوم هيتخطى، و{2} محظور بالفعل."),plan.Eligible.Count,plan.Skipped,plan.Already);
+            if(!Confirm(title,plan.Eligible.Count==1?plan.Eligible[0].Name:Tr("التطبيقات المحددة"),body,Tr("حظر"))) return;
+            await Run(()=>
+            {
+                int done=0,failed=0;
+                foreach(var row in plan.Eligible)
+                {
+                    try { if(row.Sid!=null) PackageFirewall.Set(row.Sid,true); else Firewall.Set(row.Path,true); done++; }
+                    catch(Exception) { failed++; }
+                }
+                return string.Format(Tr("اتحفظ الحظر لـ {0} من {1}. فشل {2}. اتخطى {3} محمي أو غير مدعوم."),done,rows.Count,failed,plan.Skipped);
+            },null,true);
+            await RefreshTable();
         }
         async Task PickBlock()
         {
@@ -337,8 +404,22 @@ namespace AnirPC
         }
         async Task Unblock()
         {
-            var r=Selected<CatalogRow>(); if(!elevated||r==null||r.Directions==0) return;
-            await Run(()=> { if(r.Sid!=null) PackageFirewall.Set(r.Sid,false); else Firewall.Set(r.Path,false); return Tr("اتشال حظر ANIR PC عن ")+r.Name; },null,true); await RefreshTable();
+            var rows=SelectedMany<CatalogRow>(); if(!elevated||rows.Count==0) return;
+            var plan=Batch.PlanUnblock(rows);
+            if(plan.Eligible.Count==0) { status.Text=Tr("مفيش حظر من البرنامج على التحديد."); return; }
+            string body=plan.Eligible.Count==1?plan.Eligible[0].Name:string.Format(Tr("هيتم إلغاء حظر {0} تطبيق. قواعد ANIR PC فقط هي اللي هتتشال."),plan.Eligible.Count);
+            if(!Confirm(Tr("إلغاء حظر التطبيقات المحددة"),plan.Eligible.Count==1?plan.Eligible[0].Name:Tr("التطبيقات المحددة"),body,Tr("إلغاء الحظر"))) return;
+            await Run(()=>
+            {
+                int done=0,failed=0;
+                foreach(var row in plan.Eligible)
+                {
+                    try { if(row.Sid!=null) PackageFirewall.Set(row.Sid,false); else Firewall.Set(row.Path,false); done++; }
+                    catch(Exception) { failed++; }
+                }
+                return string.Format(Tr("اتشال الحظر عن {0} من {1}. فشل {2}."),done,plan.Eligible.Count,failed);
+            },null,true);
+            await RefreshTable();
         }
         async Task RemoveApp()
         {
