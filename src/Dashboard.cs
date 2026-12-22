@@ -184,7 +184,7 @@ namespace AnirPC
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100)); table.RowStyles.Add(new RowStyle(SizeType.Absolute,43));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             var filters=Bar(); var actions=Bar();
-            var searchLabel=LabelOf(Tr("بحث"),strong,Ink); searchLabel.Dock=DockStyle.None; searchLabel.Size=new Size(38,35); searchLabel.Margin=new Padding(5,3,0,3);
+            var searchLabel=LabelOf(Tr("بحث"),strong,Ink); searchLabel.Dock=DockStyle.None; searchLabel.AutoSize=true; searchLabel.MinimumSize=new Size(38,35); searchLabel.Margin=new Padding(5,10,4,3);
             search=new TextBox { AccessibleName=Tr("بحث"), RightToLeft=Direction, Width=id==2?189:222, BorderStyle=BorderStyle.FixedSingle, Margin=new Padding(8,9,4,1), Font=normal, BackColor=Surface, ForeColor=Ink };
             search.TextChanged+=(s,e)=>Populate();
             filters.Controls.Add(searchLabel); filters.Controls.Add(search); filters.Controls.Add(ButtonOf(Tr("تحديث"),RefreshTable,73));

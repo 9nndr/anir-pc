@@ -6,6 +6,7 @@
 AppId={{0E77DA0D-466B-44BF-89C7-B8B3EA7BCBF7}
 AppName=ANIR PC
 AppVersion={#AppVersion}
+AppVerName=ANIR PC {#AppVersion}
 AppPublisher=ANIR
 DefaultDirName={autopf}\ANIR PC
 DefaultGroupName=ANIR PC
