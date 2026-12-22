@@ -59,7 +59,7 @@ namespace AnirPC
             ["إزالة التطبيق المحدد"] = "Remove selected app",
             ["إزالة حزمة ممكن تمسح بياناتها. مكوّنات النظام المحمية مش قابلة للإزالة هنا."] = "Uninstalling a package may remove its data. Protected Windows components cannot be removed here.",
             ["إعادة التشغيل كمسؤول"] = "Restart as administrator",
-            ["إعدادات ويندوز"] = "Windows Settings",
+            ["إعدادات ويندوز"] = "Settings",
             ["إلغاء الحظر"] = "Unblock",
             ["إنهاء"] = "End",
             ["إنهاء العملية"] = "End process",
