@@ -68,7 +68,7 @@ namespace AnirPC
             StartPosition=FormStartPosition.CenterScreen;
             var footer=new Panel { Dock=DockStyle.Bottom, Height=38, BackColor=Surface, Padding=new Padding(17,0,17,0) };
             status=LabelOf(Tr("التغييرات بتتم على جهازك بس."),small,Muted); status.Dock=DockStyle.Fill;
-            var version=LabelOf("ANIR PC  /  1.1.0",small,Muted,false); version.Dock=Preferences.Arabic?DockStyle.Left:DockStyle.Right; version.Width=185;
+            var version=LabelOf("ANIR PC  /  "+ProductVersion.Split('.')[0]+"."+ProductVersion.Split('.')[1]+"."+ProductVersion.Split('.')[2],small,Muted,false); version.Dock=Preferences.Arabic?DockStyle.Left:DockStyle.Right; version.Width=185;
             footer.Controls.Add(status); footer.Controls.Add(version);
             Controls.Add(view); Controls.Add(BuildRail()); Controls.Add(footer);
             if(!elevated) Controls.Add(BuildAccessBanner());

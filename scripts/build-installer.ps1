@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if (!$env:ANIR_VERSION) { $env:ANIR_VERSION = '1.1.0' }
+if (!$env:ANIR_VERSION) { $env:ANIR_VERSION = (Select-Xml -Path (Join-Path $PSScriptRoot '..\src\AnirPC.csproj') -XPath '//Version').Node.InnerText }
 Set-Location (Join-Path $PSScriptRoot '..')
 New-Item -ItemType Directory -Force 'out/app','out/dependencies','out/dist' | Out-Null
 function Download-Pinned($url, $file, $digest) {
