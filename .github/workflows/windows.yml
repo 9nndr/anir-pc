@@ -1,0 +1,53 @@
+name: Windows build and checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build application and x64 installer
+        shell: powershell
+        run: scripts/build-installer.ps1
+      - name: Install on the disposable Windows runner
+        shell: powershell
+        run: |
+          $setup = Start-Process 'out/dist/ANIR-PC-Setup-x64.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exit code $($setup.ExitCode)" }
+          $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
+          if (!(Test-Path $exe)) { throw 'Installed program not found' }
+      - name: Test Windows operations and measured download speeds
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
+          $log = Join-Path (Resolve-Path 'out').Path 'verification.txt'
+          $test = Start-Process $exe -ArgumentList "--self-test `"$log`"" -Wait -PassThru
+          if (!(Test-Path $log)) { throw "No report: exit $($test.ExitCode)" }
+          Get-Content $log
+          Get-Content $log | Add-Content $env:GITHUB_STEP_SUMMARY
+          if ($test.ExitCode -ne 0) { throw 'One or more Windows operation tests failed' }
+      - name: Launch and render native UI
+        if: always()
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
+          if (!(Test-Path $exe)) { throw 'Cannot render without installing first' }
+          $shots = Join-Path (Resolve-Path 'out').Path 'screens'
+          $preview = Start-Process $exe -ArgumentList "--screens `"$shots`"" -Wait -PassThru
+          Get-ChildItem $shots
+          if ($preview.ExitCode -ne 0) { throw 'Native UI snapshot failed' }
+          if ((Get-ChildItem $shots -Filter '*.png').Count -ne 5) { throw 'Missing native UI snapshots' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-build
+          path: |
+            out/dist/*
+            out/verification.txt
+            out/screens/*.png
+          if-no-files-found: error
