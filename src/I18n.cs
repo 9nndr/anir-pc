@@ -12,7 +12,14 @@ namespace AnirPC
             foreach(var pair in English) if(string.IsNullOrWhiteSpace(pair.Value)||pair.Value==pair.Key) bad.Add(pair.Key);
             return bad.ToArray();
         }
-        public static string Tr(string key)=>Preferences.Arabic||!English.TryGetValue(key,out var value)?key:value;
+        public static string Tr(string key)
+        {
+            if(Preferences.Arabic) return key;
+            if(English.TryGetValue(key,out var value)) return value;
+            var trimmed=key.TrimEnd();
+            if(trimmed!=key&&English.TryGetValue(trimmed,out value)) return value+key.Substring(trimmed.Length);
+            return key;
+        }
         public static string Explain(Exception error)
         {
             if(error is Win32Exception win) return Tr("ويندوز رفض العملية (")+win.NativeErrorCode+").";

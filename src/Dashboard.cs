@@ -385,7 +385,7 @@ namespace AnirPC
         ComboBox NewCombo(string name,int width)=>new ComboBox { AccessibleName=name, Width=width, DropDownStyle=ComboBoxStyle.DropDownList, RightToLeft=Direction, Font=normal, IntegralHeight=true, Margin=new Padding(5,8,0,1), BackColor=Surface,ForeColor=Ink,FlatStyle=FlatStyle.Flat };
         Label ActionLabel(string text,int width)
         {
-            var b=LabelOf(text,strong,Ink); b.AutoSize=true; b.MaximumSize=new Size(width+150,35); b.MinimumSize=new Size(0,35); b.Margin=new Padding(4,10,8,0); return b;
+            var b=LabelOf(text,strong,Ink); b.AutoSize=true; b.MaximumSize=new Size(Math.Max(width,TextRenderer.MeasureText(text,strong).Width+16),35); b.MinimumSize=new Size(0,35); b.Margin=new Padding(4,10,8,0); return b;
         }
         Control BuildNetwork()
         {
