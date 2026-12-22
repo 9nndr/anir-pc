@@ -14,13 +14,22 @@ jobs:
       - name: Build application and x64 installer
         shell: powershell
         run: scripts/build-installer.ps1
-      - name: Install on the disposable Windows runner
+      - name: Install the actual 1.0.0 release, then upgrade on Windows
         shell: powershell
         run: |
+          $previous=Join-Path $env:RUNNER_TEMP 'ANIR-PC-v1.0.0.exe'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/9nndr/anir-pc/releases/download/v1.0.0/ANIR-PC-Setup-x64.exe' -OutFile $previous
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne 'ef2c8feec294c4040e2f216e4d63ded8578221a04abfb3b3afc5f0840fc03e36') { throw 'Previous release bytes did not match the published checksum' }
+          $first=Start-Process $previous -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($first.ExitCode -ne 0) { throw 'Could not install the prior release for upgrade test' }
+          $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
+          if ((Get-Item $exe).VersionInfo.FileVersion -ne '1.0.0.0') { throw 'Installed release was not version 1.0.0' }
+          $legacyBytes=[IO.File]::ReadAllBytes($exe)
+          if ([Text.Encoding]::UTF8.GetString($legacyBytes) -notmatch 'level="requireAdministrator"') { throw 'The actual v1.0.0 installer did not contain the expected admin manifest' }
           $setup = Start-Process 'out/dist/ANIR-PC-Setup-x64.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer exit code $($setup.ExitCode)" }
           $exe = Join-Path $env:ProgramFiles 'ANIR PC/AnirPC.exe'
-          if (!(Test-Path $exe)) { throw 'Installed program not found' }
+          if (!(Test-Path $exe) -or (Get-Item $exe).VersionInfo.FileVersion -ne '1.1.0.0') { throw 'The in-place upgrade did not install 1.1.0' }
           $svc=Get-CimInstance Win32_Service -Filter "Name='AnirPCNetwork'"
           if ($svc.StartMode -ne 'Auto') { throw 'Network service is not set to start at boot' }
           $svc | Format-List Name,State,StartMode
