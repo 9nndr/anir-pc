@@ -217,6 +217,10 @@ namespace AnirPC
             ["ويندوز ما قرأش الكروت"] = "Windows could not read the list of network adapters.",
             ["قيمة مش مقبولة. راجع الاختيار وحاول تاني."] = "Invalid value. Check your selection and try again.",
             ["العملية ما كملتش. جرّب التحديث أو راجع صلاحيات ويندوز."] = "The operation did not complete. Refresh or check Windows permissions.",
+            ["الإنجليزية"] = "English",
+            ["ويندوز رفض تحميل التعريف."] = "Windows could not load the driver.",
+            ["قيمة مش مقبولة. راجع الاختيار وحاول تاني."] = "Invalid value. Check your selection and try again.",
+            ["العملية ما كملتش. جرّب التحديث أو راجع صلاحيات ويندوز."] = "The operation did not complete. Refresh or check Windows permissions.",
         };
     }
 }

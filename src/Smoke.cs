@@ -100,6 +100,7 @@ namespace AnirPC
             },false);
             Check("unified app catalog includes Win32, packages, icons and system entries",()=>
             {
+                Preferences.Preview(true,true);
                 using(var proc=new ProcessControl())
                 {
                     var rows=AppCatalog.Load(proc.Scan(),true);
