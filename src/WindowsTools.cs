@@ -16,7 +16,9 @@ namespace AnirPC
 {
     static class AppPath
     {
-        public static bool Safe(string path)
+        public static bool Safe(string path) => Check(path, false);
+        public static bool Blockable(string path) => Check(path, true);
+        static bool Check(string path,bool network)
         {
             if (string.IsNullOrWhiteSpace(path) || path.Length < 7 || path[1] != ':' || path[2] != '\\' ||
                 !char.IsLetter(path[0]) || path.IndexOf(':',2) >= 0 || path.IndexOfAny(new[]{'*','?','"','\n','\r'}) >= 0) return false;
@@ -28,7 +30,12 @@ namespace AnirPC
                 foreach (var dir in new[]{ Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows Defender") })
                 {
-                    if (!string.IsNullOrWhiteSpace(dir) && full.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+                    if (!string.IsNullOrWhiteSpace(dir) && full.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if(!network || !string.Equals(dir,Environment.GetFolderPath(Environment.SpecialFolder.Windows),StringComparison.OrdinalIgnoreCase)) return false;
+                        var name=Path.GetFileName(full);
+                        if(new[]{"svchost.exe","services.exe","lsass.exe","wininit.exe","winlogon.exe","smss.exe","csrss.exe","dwm.exe","spoolsv.exe","taskhostw.exe","fontdrvhost.exe","sihost.exe","dllhost.exe","rundll32.exe","msiexec.exe","explorer.exe","SecurityHealthService.exe","MpCmdRun.exe","MsMpEng.exe","System"}.Contains(name,StringComparer.OrdinalIgnoreCase)) return false;
+                    }
                 }
                 return true;
             }
@@ -76,7 +83,7 @@ namespace AnirPC
         }
         public static void Set(string path, bool block)
         {
-            if (block && (!AppPath.Safe(path) || !File.Exists(path))) throw new InvalidOperationException("اختار ملف تشغيل محلي غير تابع للنظام.");
+            if (block && (!AppPath.Blockable(path) || !File.Exists(path))) throw new InvalidOperationException("اختار ملف تشغيل محلي غير تابع للنظام.");
             int old = List().FirstOrDefault(r=>string.Equals(r.Path,path,StringComparison.OrdinalIgnoreCase))?.Directions ?? 0;
             dynamic fw = New("HNetCfg.FwPolicy2");
             if (block && !Active()) throw new InvalidOperationException("جدار الحماية مش مفعّل لاتصالك أو سياسة الجهاز تمنع القواعد المحلية.");
@@ -172,6 +179,11 @@ namespace AnirPC
         public string Detail { get; set; }
         public string Kind { get; set; }
         public string Command { get; set; }
+        public string IconLocation { get; set; }
+        public string InstallLocation { get; set; }
+        public string Family { get; set; }
+        public string FriendlyName { get; set; }
+        public string LaunchId { get; set; }
         public string Id { get; set; }
         public bool Protected { get; set; }
     }
@@ -196,14 +208,14 @@ namespace AnirPC
                     string command = Convert.ToString(key.GetValue("UninstallString"));
                     if (string.IsNullOrWhiteSpace(name) || !seen.Add(name+"|"+id+"|"+command)) continue;
                     bool msi = Convert.ToString(key.GetValue("WindowsInstaller", 0)) == "1" && Guid.TryParseExact(id,"B",out _);
-                    rows.Add(new InstalledRow { Name=name, Detail=Convert.ToString(key.GetValue("DisplayVersion")), Kind=msi?"MSI":"Win32", Id=id, Command=command });
+                    rows.Add(new InstalledRow { Name=name, Detail=Convert.ToString(key.GetValue("DisplayVersion")), Kind=msi?"MSI":"Win32", Id=id, Command=command, IconLocation=Convert.ToString(key.GetValue("DisplayIcon")), InstallLocation=Convert.ToString(key.GetValue("InstallLocation")) });
                 }
             }
             return rows.OrderBy(r=>r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
         const string Registered = " | Where-Object { @($_.PackageUserInformation | Where-Object InstallState -eq 'Installed').Count -gt 0 }";
         static string AppxRows(bool all) => "@(Get-AppxPackage " + (all ? "-AllUsers " : "") + "-PackageTypeFilter Main,Bundle | Where-Object { -not $_.IsResourcePackage -and -not $_.IsFramework }"+(all ? Registered : "")+" | ForEach-Object { " +
-            "[pscustomobject]@{Name=$_.Name; Detail=[string]$_.Version; Kind='MSIX'; Id=$_.PackageFullName; Protected=[bool]($_.NonRemovable -or $_.Name -match '"+Protect+"') }} )";
+            "[pscustomobject]@{Name=$_.Name; Detail=[string]$_.Version; Kind='MSIX'; Id=$_.PackageFullName; Family=$_.PackageFamilyName; InstallLocation=$_.InstallLocation; Protected=[bool]($_.NonRemovable -or $_.Name -match '"+Protect+"') }} )";
         public static List<InstalledRow> Apps(bool all)
         {
             var json = PS.Run("$x=" + AppxRows(all) + "; ConvertTo-Json -InputObject @($x) -Compress");

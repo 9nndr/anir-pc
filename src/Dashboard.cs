@@ -14,28 +14,36 @@ namespace AnirPC
 {
     sealed class Dashboard : Form
     {
-        static readonly Color Ground = Color.FromArgb(245,244,239), Surface = Color.White, Ink = Color.FromArgb(26,36,34), Muted = Color.FromArgb(77,92,85),
-            Rail = Color.FromArgb(25,42,38), RailHover = Color.FromArgb(46,69,62), RailActive = Color.FromArgb(56,83,72), Line = Color.FromArgb(220,225,219),
-            Accent = Color.FromArgb(26,101,75), Light = Color.FromArgb(233,244,237), Copper = Color.FromArgb(164,85,37), Danger = Color.FromArgb(147,42,38);
+        static Color Palette(int light,int dark) { int v=Preferences.Dark?dark:light; return Color.FromArgb(v>>16,(v>>8)&255,v&255); }
+        static Color Ground=>Palette(0xF5F4EF,0x151B19); static Color Surface=>Palette(0xFFFFFF,0x202925); static Color Ink=>Palette(0x1A2422,0xE9F0EB); static Color Muted=>Palette(0x4D5C55,0xB4C5BA);
+        static Color Rail=>Palette(0x192A26,0x101A16); static Color RailHover=>Palette(0x2E453E,0x27382E); static Color RailActive=>Palette(0x385348,0x31483A); static Color Line=>Palette(0xDCE1DB,0x43534B);
+        static Color Accent=>Palette(0x1A654B,0x2E765A); static Color Light=>Palette(0xE9F4ED,0x2C4036); static Color Copper=>Palette(0xA45525,0xF7B37E); static Color Danger=>Palette(0x932A26,0xFFA595);
+        static Color White=>Color.White; static Color HeadFill=>Palette(0xEAEDE8,0x29362E); static Color Alternate=>Palette(0xFAFBF9,0x242F29);
+        static Color GreenText=>Palette(0x1A654B,0x9EE4BD);
+        static RightToLeft Direction=>Preferences.Arabic?RightToLeft.Yes:RightToLeft.No;
+        readonly bool elevated;
+        readonly AppIcons icons=new AppIcons();
+        readonly string startupMessage;
+        public bool ReopenRequested {get;private set;}
         readonly Font normal=new Font("Tahoma",9.5f), small=new Font("Tahoma",8.5f), strong=new Font("Tahoma",9.5f,FontStyle.Bold), heading=new Font("Tahoma",24,FontStyle.Bold);
         readonly Panel view=new Panel { Dock=DockStyle.Fill, BackColor=Ground };
         readonly Label status;
         readonly ProcessControl control=new ProcessControl();
         readonly Timer networkTimer=new Timer { Interval=1000 };
         readonly Dictionary<int, RailButton> navigation=new Dictionary<int, RailButton>();
-        readonly string[] titles={"العمليات", "حظر التطبيقات", "التطبيقات المثبّتة", "سرعة الشبكة", "سجل الجلسة"};
-        readonly string[] descriptions={"شوف إيه اللي شغّال في الخلفية، وتحكّم في عمليات حسابك.","امنع الإرسال والاستقبال لملف تشغيل محدد، وافتحه تاني وقت ما تحب.","أزل برامج سطح المكتب أو تطبيقات ويندوز اللي يسمح بإزالتها.","تابع سرعة كارت الشبكة، وحدد سقف التنزيل وسقف الإرسال كل واحد لوحده.","اللي حصل من وقت ما فتحت البرنامج. السجل على جهازك بس."};
+        readonly string[] titles={"العمليات", "حظر التطبيقات", "التطبيقات المثبّتة", "سرعة الشبكة", "سجل الجلسة", "الإعدادات"};
+        readonly string[] descriptions={"شوف إيه اللي شغّال في الخلفية، وتحكّم في عمليات حسابك.","امنع الإرسال والاستقبال لملف تشغيل محدد، وافتحه تاني وقت ما تحب.","أزل برامج سطح المكتب أو تطبيقات ويندوز اللي يسمح بإزالتها.","تابع سرعة كارت الشبكة، وحدد سقف التنزيل وسقف الإرسال كل واحد لوحده.","اللي حصل من وقت ما فتحت البرنامج. السجل على جهازك بس.", "اختار اللغة والمظهر."};
         readonly List<string> audit=new List<string>();
         int section=-1;
         bool busy;
         DataGridView grid;
         TextBox search;
         List<ProcRow> processes=new List<ProcRow>();
-        List<BlockRow> blocks=new List<BlockRow>();
+        List<CatalogRow> blocks=new List<CatalogRow>();
         List<InstalledRow> installed=new List<InstalledRow>();
         CheckBox allUsers;
-        ComboBox appType, adapters, presets;
-        Button stop, pause, resume, block, unblock, remove;
+        ComboBox appType, adapters;
+        Button stop, pause, resume, block, unblock, remove, enforce;
         Label rx, tx, qosStatus, linkStatus;
         TextBox log;
         Plot plot;
@@ -45,9 +53,9 @@ namespace AnirPC
         readonly Stopwatch clock=Stopwatch.StartNew();
         readonly bool preview;
 
-        public Dashboard(bool previewMode=false)
+        public Dashboard(bool previewMode=false,bool admin=true,string startup=null)
         {
-            preview=previewMode;
+            preview=previewMode; elevated=admin; startupMessage=startup;
             Text="ANIR PC | لوحة التحكم";
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font=normal; BackColor=Ground;
@@ -56,9 +64,10 @@ namespace AnirPC
             StartPosition=FormStartPosition.CenterScreen;
             var footer=new Panel { Dock=DockStyle.Bottom, Height=38, BackColor=Surface, Padding=new Padding(17,0,17,0) };
             status=LabelOf("التغييرات بتتم على جهازك بس.",small,Muted); status.Dock=DockStyle.Fill;
-            var version=LabelOf("ANIR PC  /  1.0.0",small,Muted,false); version.Dock=DockStyle.Left; version.Width=185;
+            var version=LabelOf("ANIR PC  /  1.1.0",small,Muted,false); version.Dock=Preferences.Arabic?DockStyle.Left:DockStyle.Right; version.Width=185;
             footer.Controls.Add(status); footer.Controls.Add(version);
             Controls.Add(view); Controls.Add(BuildRail()); Controls.Add(footer);
+            if(!elevated) Controls.Add(BuildAccessBanner());
             networkTimer.Tick+=(s,e)=>Sample();
             if (!preview) networkTimer.Start();
         }
@@ -72,28 +81,42 @@ namespace AnirPC
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (busy) { e.Cancel=true; return; }
-            try { download.Dispose(); } catch (Exception ex) { status.Text=ex.Message; e.Cancel=true; return; }
             networkTimer.Stop(); control.Dispose(); base.OnFormClosing(e);
+        }
+        protected override void Dispose(bool disposing) { if(disposing) { icons.Dispose(); networkTimer.Dispose(); } base.Dispose(disposing); }
+        Panel BuildAccessBanner()
+        {
+            var band=new Panel { Dock=DockStyle.Top, Height=47, BackColor=Palette(0xFAE8E5,0x502925), Padding=new Padding(10,3,10,3) };
+            var note=LabelOf("عرض فقط: صلاحيات المسؤول مش مفعّلة",strong,Danger);
+            var give=ButtonOf("إعادة التشغيل كمسؤول",()=>
+            {
+                var failure=Elevation.Request();
+                if(failure==null) Close(); else { status.Text=failure; Audit(failure); }
+                return Task.CompletedTask;
+            },174);
+            give.Dock=Preferences.Arabic?DockStyle.Left:DockStyle.Right;
+            if(!string.IsNullOrEmpty(startupMessage)) status.Text=startupMessage;
+            band.Controls.Add(note); band.Controls.Add(give); return band;
         }
         Panel BuildRail()
         {
-            var rail=new Panel { Dock=DockStyle.Right, Width=210, BackColor=Rail, Padding=new Padding(12,0,12,0) };
-            var stack=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=8, Margin=Padding.Empty, Padding=Padding.Empty, BackColor=Rail };
+            var rail=new Panel { Dock=Preferences.Arabic?DockStyle.Right:DockStyle.Left, Width=210, BackColor=Rail, Padding=new Padding(12,0,12,0) };
+            var stack=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=9, Margin=Padding.Empty, Padding=Padding.Empty, BackColor=Rail };
             stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach (int height in new[]{105,47,47,47,47,47}) stack.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+            foreach (int height in new[]{105,47,47,47,47,47,47}) stack.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
             stack.RowStyles.Add(new RowStyle(SizeType.Percent,100)); stack.RowStyles.Add(new RowStyle(SizeType.Absolute,63));
             var logo=new Panel { Dock=DockStyle.Fill, Margin=new Padding(12,15,12,12) };
             var stamp=new PictureBox { Dock=DockStyle.Right, Width=42, Image=Icon.ToBitmap(), SizeMode=PictureBoxSizeMode.Zoom, TabStop=false };
-            var brand=LabelOf("ANIR  PC",new Font("Segoe UI",14.5f,FontStyle.Bold),Surface,false); brand.TextAlign=ContentAlignment.MiddleRight; brand.Dock=DockStyle.Fill;
+            var brand=LabelOf("ANIR  PC",new Font("Segoe UI",14.5f,FontStyle.Bold),White,false); brand.TextAlign=ContentAlignment.MiddleRight; brand.Dock=DockStyle.Fill;
             logo.Controls.Add(brand); logo.Controls.Add(stamp); stack.Controls.Add(logo,0,0);
             for (int i=0;i<titles.Length;i++)
             {
                 int id=i;
-                var nav=new RailButton(id) { Text=titles[i], AccessibleName=titles[i], Dock=DockStyle.Fill, Margin=new Padding(0,3,0,3), Font=strong, ForeColor=Surface };
+                var nav=new RailButton(id) { Text=titles[i], AccessibleName=titles[i], Dock=DockStyle.Fill, Margin=new Padding(0,3,0,3), Font=strong, ForeColor=White };
                 nav.Click+=async (s,e)=>await Open(id); navigation.Add(i,nav); stack.Controls.Add(nav,0,i+1);
             }
-            var note=LabelOf("صلاحيات المسؤول مفعّلة",small,Color.FromArgb(206,224,213)); note.Dock=DockStyle.Fill;
-            stack.Controls.Add(note,0,7); rail.Controls.Add(stack); return rail;
+            var note=LabelOf(elevated?"صلاحيات المسؤول مفعّلة":"صلاحيات المسؤول مش مفعّلة",small,elevated?Color.FromArgb(206,224,213):Color.FromArgb(255,168,160)); note.Dock=DockStyle.Fill;
+            stack.Controls.Add(note,0,8); rail.Controls.Add(stack); return rail;
         }
         async Task Open(int id)
         {
@@ -109,22 +132,22 @@ namespace AnirPC
             header.RowStyles.Add(new RowStyle(SizeType.Absolute,55)); header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             header.Controls.Add(LabelOf(titles[id],heading,Ink),0,0); header.Controls.Add(LabelOf(descriptions[id],normal,Muted),0,1);
             page.Controls.Add(header,0,0);
-            var body=id<=2 ? BuildTable(id) : id==3 ? BuildNetwork() : BuildAudit();
+            var body=id<=2 ? BuildTable(id) : id==3 ? BuildNetwork() : id==4 ? BuildAudit() : BuildSettings();
             page.Controls.Add(body,0,1); view.Controls.Add(page); view.ResumeLayout();
             if (id<=2 && !preview) await RefreshTable();
             if (id<=2 && preview) { LoadPreviewRows(id); Populate(); }
-            if (id==3 && !preview) await ReadQos();
+            if (id==3 && !preview) await CheckLegacy();
         }
         Label LabelOf(string text,Font font,Color color,bool rtl=true)
         {
-            return new Label { Text=text, Font=font, ForeColor=color, RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No,
+            return new Label { Text=text, Font=font, ForeColor=color, RightToLeft=rtl?Direction:RightToLeft.No,
                 TextAlign=ContentAlignment.MiddleLeft, Dock=DockStyle.Fill, Margin=Padding.Empty, AutoEllipsis=true, UseMnemonic=false };
         }
         Button ButtonOf(string text,Func<Task> work, int width=100,bool primary=false,bool destructive=false)
         {
             var b=new Button { Text=text, AccessibleName=text, Width=width, Height=35, Font=strong, FlatStyle=FlatStyle.Flat,
-                BackColor=primary?Accent:Surface, ForeColor=primary?Surface:destructive?Danger:Ink,
-                UseVisualStyleBackColor=false, RightToLeft=RightToLeft.Yes, Margin=new Padding(5,3,0,3), UseMnemonic=false };
+                BackColor=primary?Accent:Surface, ForeColor=primary?White:destructive?Danger:Ink,
+                UseVisualStyleBackColor=false, RightToLeft=Direction, Margin=new Padding(5,3,0,3), UseMnemonic=false };
             b.FlatAppearance.BorderColor=primary?Accent:Line;
             b.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(20,83,61):Light;
             b.Click+=async (s,e)=> { if (!busy) await work(); };
@@ -132,7 +155,7 @@ namespace AnirPC
         }
         FlowLayoutPanel Bar()
         {
-            return new FlowLayoutPanel { FlowDirection=FlowDirection.RightToLeft, WrapContents=false, Height=46, Dock=DockStyle.Fill, Margin=Padding.Empty, Padding=new Padding(0,2,0,0) };
+            return new FlowLayoutPanel { FlowDirection=Preferences.Arabic?FlowDirection.RightToLeft:FlowDirection.LeftToRight, WrapContents=false, Height=46, Dock=DockStyle.Fill, Margin=Padding.Empty, Padding=new Padding(0,2,0,0) };
         }
         Control BuildTable(int id)
         {
@@ -142,7 +165,7 @@ namespace AnirPC
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             var filters=Bar(); var actions=Bar();
             var searchLabel=LabelOf("بحث",strong,Ink); searchLabel.Dock=DockStyle.None; searchLabel.Size=new Size(38,35); searchLabel.Margin=new Padding(5,3,0,3);
-            search=new TextBox { AccessibleName="بحث", RightToLeft=RightToLeft.Yes, Width=id==2?189:222, BorderStyle=BorderStyle.FixedSingle, Margin=new Padding(8,9,4,1), Font=normal };
+            search=new TextBox { AccessibleName="بحث", RightToLeft=Direction, Width=id==2?189:222, BorderStyle=BorderStyle.FixedSingle, Margin=new Padding(8,9,4,1), Font=normal, BackColor=Surface, ForeColor=Ink };
             search.TextChanged+=(s,e)=>Populate();
             filters.Controls.Add(searchLabel); filters.Controls.Add(search); filters.Controls.Add(ButtonOf("تحديث",RefreshTable,73));
             if (id==0)
@@ -153,13 +176,14 @@ namespace AnirPC
             }
             else if (id==1)
             {
-                actions.Controls.Add(ButtonOf("اختيار ملف تشغيل وحظره",PickBlock,183,true));
-                unblock=ButtonOf("إلغاء الحظر المحدد",Unblock,150); actions.Controls.Add(unblock);
+                enforce=ButtonOf("حظر المحدد",BlockSelected,114,true); actions.Controls.Add(enforce);
+                unblock=ButtonOf("إلغاء الحظر",Unblock,110); actions.Controls.Add(unblock);
+                var pick=ButtonOf("اختيار ملف تشغيل",PickBlock,143); pick.Enabled=elevated; actions.Controls.Add(pick);
             }
             else
             {
                 appType=NewCombo("نوع التطبيقات",141); appType.Items.AddRange(new object[]{"برامج سطح المكتب", "تطبيقات ويندوز"}); appType.SelectedIndex=0;
-                allUsers=new CheckBox { Text="كل الحسابات", AccessibleName="عرض تطبيقات كل الحسابات", RightToLeft=RightToLeft.Yes, AutoSize=true, Margin=new Padding(7,11,3,0), Visible=false };
+                allUsers=new CheckBox { Text="كل الحسابات", AccessibleName="عرض تطبيقات كل الحسابات", RightToLeft=Direction, AutoSize=true, Enabled=elevated, ForeColor=Ink, Margin=new Padding(7,11,3,0), Visible=false };
                 filters.Controls.Add(appType); filters.Controls.Add(allUsers);
                 appType.SelectedIndexChanged+=async (s,e)=> { allUsers.Visible=appType.SelectedIndex==1; if(!preview) await RefreshTable(); };
                 allUsers.CheckedChanged+=async (s,e)=> { if(!preview) await RefreshTable(); };
@@ -167,25 +191,27 @@ namespace AnirPC
                 actions.Controls.Add(ButtonOf("إعدادات ويندوز",()=>Run(()=>{Installed.OpenSettings();return "فتحت إعدادات التطبيقات.";}),129));
             }
             grid=NewGrid();
+            grid.Columns.Add(new DataGridViewImageColumn {HeaderText="",Width=37,MinimumWidth=37,AutoSizeMode=DataGridViewAutoSizeColumnMode.None,ImageLayout=DataGridViewImageCellLayout.Zoom});
+            grid.CellFormatting+=(sender,e)=> { if(e.ColumnIndex==0&&e.RowIndex>=0) { var item=grid.Rows[e.RowIndex].Tag; e.Value=icons.Get(item is ProcRow p?p.Path:item is CatalogRow c?c.Icon:item is InstalledRow r?r.IconLocation:null); e.FormattingApplied=true; } };
             if(id==0) { Column("العملية",28); Column("المعرّف",11); Column("النوع",24); Column("الحالة",23); }
-            if(id==1) { Column("الملف",26); Column("المسار",53); Column("الاتجاه",21); }
+            if(id==1) { Column("التطبيق",37); Column("المصدر",25); Column("حالة الاتصال",38); }
             if(id==2) { Column("التطبيق",46); Column("النوع",13); Column("الإصدار",19); Column("الحالة",22); }
             grid.SelectionChanged+=(s,e)=>SelectionState();
             table.Controls.Add(filters,0,0); table.Controls.Add(actions,0,1); table.Controls.Add(grid,0,2);
-            var help=id==0?"التعليق مؤقت. البرنامج يحاول يستأنف العمليات اللي علّقها لما تقفله.":id==1?"القواعد بتفضل بعد إعادة التشغيل. إلغاء الحظر بيشيل قواعد ANIR PC فقط.":"إزالة حزمة ممكن تمسح بياناتها. مكوّنات النظام المحمية مش قابلة للإزالة هنا.";
+            var help=id==0?"التعليق مؤقت. البرنامج يحاول يستأنف العمليات اللي علّقها لما تقفله.":id==1?"البرامج والعمليات وحزم ويندوز في قائمة واحدة. بعض مكوّنات النظام مشتركة ومحمية.":"إزالة حزمة ممكن تمسح بياناتها. مكوّنات النظام المحمية مش قابلة للإزالة هنا.";
             table.Controls.Add(LabelOf(help,small,Muted),0,3); SelectionState(); return table;
         }
         DataGridView NewGrid()
         {
-            var g=new DataGridView { Dock=DockStyle.Fill, Margin=Padding.Empty, RightToLeft=RightToLeft.Yes, ReadOnly=true, MultiSelect=false, RowHeadersVisible=false, ShowCellToolTips=true,
+            var g=new DataGridView { Dock=DockStyle.Fill, Margin=Padding.Empty, RightToLeft=Direction, ReadOnly=true, MultiSelect=false, RowHeadersVisible=false, ShowCellToolTips=true,
                 AllowUserToAddRows=false, AllowUserToDeleteRows=false, AllowUserToResizeRows=false, AllowUserToOrderColumns=false, BorderStyle=BorderStyle.FixedSingle,
                 SelectionMode=DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill, EnableHeadersVisualStyles=false,
                 BackgroundColor=Surface, GridColor=Line, CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal, ScrollBars=ScrollBars.Vertical,
                 ColumnHeadersHeight=39, ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing, AccessibleName="النتائج" };
             g.RowTemplate.Height=33;
-            g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle { BackColor=Color.FromArgb(234,237,232), ForeColor=Ink, Font=strong, Alignment=DataGridViewContentAlignment.MiddleLeft, Padding=new Padding(6,0,6,0) };
+            g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle { BackColor=HeadFill, ForeColor=Ink, Font=strong, Alignment=DataGridViewContentAlignment.MiddleLeft, Padding=new Padding(6,0,6,0) };
             g.DefaultCellStyle=new DataGridViewCellStyle { BackColor=Surface, ForeColor=Ink, Font=normal, SelectionBackColor=Light, SelectionForeColor=Ink, Alignment=DataGridViewContentAlignment.MiddleLeft, Padding=new Padding(6,0,6,0), WrapMode=DataGridViewTriState.False };
-            g.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(250,251,249); return g;
+            g.AlternatingRowsDefaultCellStyle.BackColor=Alternate; return g;
         }
         void Column(string text,float width)
         {
@@ -196,15 +222,15 @@ namespace AnirPC
             await Run(()=>
             {
                 if(section==0) processes=control.Scan();
-                else if(section==1) blocks=Firewall.List();
-                else installed=packaged?Installed.Apps(machineScope):Installed.Desktop();
-                return section==0?"العمليات: "+processes.Count:section==1?"التطبيقات اللي عليها قواعد حظر: "+blocks.Count:"التطبيقات: "+installed.Count;
+                else if(section==1) blocks=AppCatalog.Load(control.Scan(),elevated);
+                else { installed=packaged?Installed.Apps(machineScope&&elevated):Installed.Desktop(); if(packaged) { AppCatalog.SetStartData(installed); foreach(var a in installed) a.IconLocation=AppCatalog.AppIcon(a); } }
+                return section==0?"العمليات: "+processes.Count:section==1?"التطبيقات في قائمة الشبكة: "+blocks.Count+" | محظورة: "+blocks.Count(r=>r.Directions>0):"التطبيقات: "+installed.Count;
             },Populate,false);
         }
         void LoadPreviewRows(int id)
         {
             if(id==0) processes=control.Scan();
-            if(id==1) { try { blocks=Firewall.List(); } catch { } }
+            if(id==1) { try { blocks=AppCatalog.Load(control.Scan(),elevated); } catch { } }
             if(id==2) { try { installed=Installed.Desktop(); } catch { } }
         }
         bool packaged, machineScope;
@@ -219,21 +245,22 @@ namespace AnirPC
             grid.SuspendLayout(); grid.Rows.Clear();
             if(section==0) foreach(var r in processes.Where(r=>Match(r.Name,r.Pid.ToString(),r.Path,r.SessionKind)))
             {
-                var row=grid.Rows[grid.Rows.Add(DisplayName(r.Name),r.Pid,r.SessionKind,control.IsPaused(r.Pid)?"معلّقة":r.Manage?"شغّالة":"محمية / عرض فقط")]; row.Tag=r; row.Cells[0].ToolTipText=r.Path;
+                var row=grid.Rows[grid.Rows.Add(null,DisplayName(r.Name),r.Pid,r.SessionKind,control.IsPaused(r.Pid)?"معلّقة":r.Manage?(elevated?"شغّالة":"عرض فقط: يحتاج مسؤول"):r.State)]; row.Tag=r; row.Cells[1].ToolTipText=r.Path;
             }
-            if(section==1) foreach(var r in blocks.Where(r=>Match(r.Path)))
+            if(section==1) foreach(var r in blocks.Where(r=>Match(r.Name,r.Path,r.Family,r.Kind)))
             {
-                var row=grid.Rows[grid.Rows.Add(Ltr(Path.GetFileName(r.Path)),Ltr(r.Path),r.Directions==3?"إرسال واستقبال":r.Directions==1?"استقبال فقط":"إرسال فقط")]; row.Tag=r; row.Cells[1].ToolTipText=r.Path;
+                var state=r.Directions==3?"محظور في الاتجاهين":r.Directions>0?"حظر جزئي":r.CanBlock?"مفيش حظر من البرنامج":r.Family!=null||!string.IsNullOrWhiteSpace(r.Path)?"محمي أو غير مدعوم":"محتاج تختار ملف تشغيل";
+                var row=grid.Rows[grid.Rows.Add(null,DisplayName(r.Name),r.Kind,state)]; row.Tag=r; row.Cells[1].ToolTipText=r.Path??r.Family;
             }
-            if(section==2) foreach(var r in installed.Where(r=>Match(r.Name,r.Kind,r.Detail)))
+            if(section==2) foreach(var r in installed.Where(r=>Match(r.Name,r.FriendlyName,r.Kind,r.Detail)))
             {
-                var row=grid.Rows[grid.Rows.Add(DisplayName(r.Name),Ltr(r.Kind),Ltr(r.Detail),r.Protected?"محمية":string.IsNullOrWhiteSpace(r.Command)&&r.Kind=="Win32"?"من إعدادات ويندوز":"قابلة للإزالة")]; row.Tag=r; row.Cells[0].ToolTipText=r.Id;
+                var row=grid.Rows[grid.Rows.Add(null,DisplayName(r.FriendlyName??r.Name),r.Kind=="MSIX"?"حزمة ويندوز":Ltr(r.Kind),Ltr(r.Detail),r.Protected?"محمية":string.IsNullOrWhiteSpace(r.Command)&&r.Kind=="Win32"?"من إعدادات ويندوز":"قابلة للإزالة")]; row.Tag=r; row.Cells[1].ToolTipText=r.Id;
             }
             grid.ClearSelection(); grid.CurrentCell=null;
             if(selected!=null) foreach(DataGridViewRow row in grid.Rows)
             {
                 bool same = selected is ProcRow a && row.Tag is ProcRow b && a.Pid==b.Pid && a.Start==b.Start ||
-                    selected is BlockRow c && row.Tag is BlockRow d && c.Path==d.Path || selected is InstalledRow x && row.Tag is InstalledRow y && x.Id==y.Id && x.Kind==y.Kind;
+                    selected is CatalogRow c && row.Tag is CatalogRow d && c.Path==d.Path && c.Family==d.Family && c.Name==d.Name || selected is InstalledRow x && row.Tag is InstalledRow y && x.Id==y.Id && x.Kind==y.Kind;
                 if(same) { grid.CurrentCell=row.Cells[0]; row.Selected=true; break; }
             }
             grid.ResumeLayout(); SelectionState();
@@ -244,18 +271,22 @@ namespace AnirPC
             if(busy) return;
             if(section==0)
             {
-                var r=Selected<ProcRow>(); bool managed=r?.Manage==true; bool held=managed && control.IsPaused(r.Pid);
+                var r=Selected<ProcRow>(); bool managed=elevated&&r?.Manage==true; bool held=managed && control.IsPaused(r.Pid);
                 if(stop!=null) stop.Enabled=managed;
                 if(pause!=null) pause.Enabled=managed&&!held;
                 if(resume!=null) resume.Enabled=held;
-                if(block!=null) block.Enabled=managed;
+                if(block!=null) block.Enabled=elevated&&r!=null&&AppPath.Blockable(r.Path)&&File.Exists(r.Path);
             }
-            if(section==1 && unblock!=null) unblock.Enabled=Selected<BlockRow>()!=null;
-            if(section==2 && remove!=null) { var r=Selected<InstalledRow>(); remove.Enabled=r!=null&&!r.Protected&&(r.Kind!="Win32"||!string.IsNullOrWhiteSpace(r.Command)); }
+            if(section==1 && unblock!=null)
+            {
+                var r=Selected<CatalogRow>(); unblock.Enabled=elevated&&r!=null&&r.Directions>0;
+                enforce.Enabled=elevated&&r!=null&&r.Directions!=3&&(r.CanBlock||string.IsNullOrWhiteSpace(r.Path)&&r.Family==null);
+            }
+            if(section==2 && remove!=null) { var r=Selected<InstalledRow>(); remove.Enabled=elevated&&r!=null&&!r.Protected&&(r.Kind!="Win32"||!string.IsNullOrWhiteSpace(r.Command)); }
         }
         async Task ProcessAction(int action)
         {
-            var row=Selected<ProcRow>(); if(row?.Manage!=true) return;
+            var row=Selected<ProcRow>(); if(!elevated||row?.Manage!=true) return;
             if(action!=2&&!Confirm(action==0?"إنهاء العملية":"تعليق العملية",row.Name+"  ("+row.Pid+")",action==0?"لو فيه شغل مش محفوظ، ممكن يضيع.":"التطبيق هيتوقف عن الاستجابة لحد ما تضغط استئناف.",action==0?"إنهاء":"تعليق",action==0)) return;
             await Run(()=>
             {
@@ -264,7 +295,15 @@ namespace AnirPC
             },null,true);
             await RefreshTable();
         }
-        async Task BlockProcess() { var r=Selected<ProcRow>(); if(r?.Manage==true) await BlockPath(r.Path); }
+        async Task BlockProcess() { var r=Selected<ProcRow>(); if(elevated&&r!=null&&AppPath.Blockable(r.Path)) await BlockPath(r.Path); }
+        async Task BlockSelected()
+        {
+            var r=Selected<CatalogRow>(); if(!elevated||r==null) return;
+            if(!r.CanBlock) { if(string.IsNullOrWhiteSpace(r.Path)&&r.Family==null) await PickBlock(); return; }
+            if(r.Sid==null) { await BlockPath(r.Path); return; }
+            if(!Confirm("حظر اتصال التطبيق",r.Name,"القاعدة هتفضل بعد إعادة التشغيل. إلغاء الحظر متاح من نفس القائمة.","حظر")) return;
+            await Run(()=> { PackageFirewall.Set(r.Sid,true); return "اتحفظ حظر الحزمة: "+r.Name; }); await RefreshTable();
+        }
         async Task PickBlock()
         {
             using(var dialog=new OpenFileDialog { Title="اختار ملف تشغيل التطبيق", Filter="ملفات تشغيل Windows (*.exe)|*.exe", CheckFileExists=true, Multiselect=false, RestoreDirectory=true })
@@ -278,12 +317,12 @@ namespace AnirPC
         }
         async Task Unblock()
         {
-            var r=Selected<BlockRow>(); if(r==null) return;
-            await Run(()=> { Firewall.Set(r.Path,false); return "اتشال حظر ANIR PC عن "+Path.GetFileName(r.Path); },null,true); await RefreshTable();
+            var r=Selected<CatalogRow>(); if(!elevated||r==null||r.Directions==0) return;
+            await Run(()=> { if(r.Sid!=null) PackageFirewall.Set(r.Sid,false); else Firewall.Set(r.Path,false); return "اتشال حظر ANIR PC عن "+r.Name; },null,true); await RefreshTable();
         }
         async Task RemoveApp()
         {
-            var r=Selected<InstalledRow>(); if(r==null||r.Protected) return;
+            var r=Selected<InstalledRow>(); if(!elevated||r==null||r.Protected) return;
             bool all=allUsers.Visible&&allUsers.Checked;
             string scope=r.Kind=="MSIX"?(all?"الإزالة من كل الحسابات الحالية. البيانات والإعدادات ممكن تضيع. الحزم الأساسية تفضل محمية.":"الإزالة من الحساب اللي بيشغّل البرنامج. ممكن تفقد بيانات التطبيق."):"هيفتح برنامج الإزالة الخاص بالتطبيق. كمل منه؛ مفيش حذف ملفات يدوي.";
             if(!Confirm("إزالة التطبيق",r.Name,scope,r.Kind=="MSIX"?"إزالة":"فتح أداة الإزالة",true,r.Kind=="MSIX")) return;
@@ -296,7 +335,7 @@ namespace AnirPC
         bool Confirm(string title,string item,string body,string label,bool destructive=false,bool typed=false)
         {
             using(var dialog=new Form { Text=title, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false, ShowInTaskbar=false,
-                StartPosition=FormStartPosition.CenterParent, ClientSize=new Size(500,typed?260:211), BackColor=Surface, Font=normal, RightToLeft=RightToLeft.Yes, Icon=Icon })
+                StartPosition=FormStartPosition.CenterParent, ClientSize=new Size(500,typed?260:211), BackColor=Surface, Font=normal, RightToLeft=Direction, Icon=Icon })
             {
                 var layout=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=typed?5:4, Padding=new Padding(17,12,17,9) };
                 foreach(int h in new[]{37,42,57}) layout.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
@@ -309,68 +348,73 @@ namespace AnirPC
                 if(typed)
                 {
                     var verification=Bar(); verification.Controls.Add(LabelOf("اكتب «إزالة» للتأكيد:",strong,Ink)); verification.Controls[0].Dock=DockStyle.None; verification.Controls[0].Size=new Size(146,32);
-                    var check=new TextBox { AccessibleName="اكتب إزالة للتأكيد", Width=157, RightToLeft=RightToLeft.Yes, Margin=new Padding(4,6,0,0) };
+                    var check=new TextBox { AccessibleName="اكتب إزالة للتأكيد", Width=157, RightToLeft=Direction, Margin=new Padding(4,6,0,0), BackColor=Surface, ForeColor=Ink };
                     yes.Enabled=false; check.TextChanged+=(s,e)=>yes.Enabled=check.Text.Trim()=="إزالة"; verification.Controls.Add(check); layout.Controls.Add(verification,0,3);
                 }
                 actions.Controls.Add(cancel); actions.Controls.Add(yes); layout.Controls.Add(actions,0,typed?4:3); dialog.Controls.Add(layout);
                 dialog.CancelButton=cancel; dialog.Shown+=(s,e)=>cancel.Focus(); return dialog.ShowDialog(this)==DialogResult.OK;
             }
         }
-        readonly DownloadLimit download=new DownloadLimit();
-        NumericUpDown downloadChoice;
-        Label downloadStatus, delivered;
-        long lastDelivered,lastLimit;
-        bool probed;
-        string driverState="";
-        static readonly long[] UploadRates={0,64000,128000,256000,500000,1000000,2000000,5000000,10000000,20000000,50000000,100000000,250000000,1000000000};
-        ComboBox NewCombo(string name,int width)=>new ComboBox { AccessibleName=name, Width=width, DropDownStyle=ComboBoxStyle.DropDownList, RightToLeft=RightToLeft.Yes, Font=normal, IntegralHeight=true, Margin=new Padding(5,8,0,1) };
+        NumericUpDown downloadChoice, uploadChoice;
+        Label downloadStatus, uploadStatus, serviceStatus, delivered, sent;
+        long legacyUpload;
+        long lastDelivered,lastSent;
+        double meterAt;
+        bool healthReading;
+        LimitState meters=new LimitState();
+        ComboBox NewCombo(string name,int width)=>new ComboBox { AccessibleName=name, Width=width, DropDownStyle=ComboBoxStyle.DropDownList, RightToLeft=Direction, Font=normal, IntegralHeight=true, Margin=new Padding(5,8,0,1), BackColor=Surface,ForeColor=Ink,FlatStyle=FlatStyle.Flat };
         Label ActionLabel(string text,int width)
         {
             var b=LabelOf(text,strong,Ink); b.Dock=DockStyle.None; b.Size=new Size(width,35); b.Margin=new Padding(4,3,0,0); return b;
         }
         Control BuildNetwork()
         {
-            var p=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=8, Margin=Padding.Empty };
+            var p=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=9, Margin=Padding.Empty };
             p.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            p.RowStyles.Add(new RowStyle(SizeType.Absolute,45)); p.RowStyles.Add(new RowStyle(SizeType.Absolute,86)); p.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            foreach(int h in new[]{29,44,29,44,41}) p.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
-            var nic=Bar(); adapters=NewCombo("كارت الشبكة",214);
-            nic.Controls.Add(ActionLabel("كارت الشبكة",99)); nic.Controls.Add(adapters);
-            nic.Controls.Add(ButtonOf("تحديث الكروت",()=>{LoadAdapters();return Task.CompletedTask;},104));
-            linkStatus=LabelOf("",small,Muted); linkStatus.Dock=DockStyle.None; linkStatus.Size=new Size(132,35); nic.Controls.Add(linkStatus);
+            p.RowStyles.Add(new RowStyle(SizeType.Absolute,45)); p.RowStyles.Add(new RowStyle(SizeType.Absolute,77)); p.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            foreach(int h in new[]{28,41,25,41,25,34}) p.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+            var nic=Bar(); adapters=NewCombo("كارت الشبكة",174);
+            nic.Controls.Add(ActionLabel("كارت الشبكة",98)); nic.Controls.Add(adapters);
+            nic.Controls.Add(ButtonOf("تحديث الكروت",()=>{LoadAdapters();return Task.CompletedTask;},109));
+            linkStatus=LabelOf("",small,Muted); linkStatus.Dock=DockStyle.None; linkStatus.Size=new Size(121,35); nic.Controls.Add(linkStatus);
             p.Controls.Add(nic,0,0);
-            var cards=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=3, RowCount=1, Margin=new Padding(0,3,0,7) };
-            foreach(int i in new[]{0,1,2}) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
-            cards.Controls.Add(Metric("المُسلّم للتطبيقات تحت الحد",Copper,out delivered, true),0,0);
-            cards.Controls.Add(Metric("إرسال كارت الشبكة",Copper,out tx),1,0); cards.Controls.Add(Metric("استقبال كارت الشبكة",Accent,out rx,true),2,0);
+            var cards=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=4, RowCount=1, Margin=new Padding(0,3,0,7) };
+            for(int i=0;i<4;i++) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
+            int C(int rtl)=>Preferences.Arabic?rtl:3-rtl;
+            cards.Controls.Add(Metric("رفع بعد الحد",Copper,out sent),C(0),0);
+            cards.Controls.Add(Metric("تنزيل بعد الحد",GreenText,out delivered),C(1),0);
+            cards.Controls.Add(Metric("رفع الكارت",Copper,out tx),C(2),0);
+            cards.Controls.Add(Metric("تنزيل الكارت",GreenText,out rx),C(3),0);
             p.Controls.Add(cards,0,1);
             plot=new Plot { Dock=DockStyle.Fill, AccessibleName="آخر 60 ثانية من الإرسال والاستقبال لكارت الشبكة", Margin=new Padding(0,3,0,5), BackColor=Surface, ForeColor=Muted, Font=small };
             p.Controls.Add(plot,0,2);
-            downloadStatus=LabelOf("الحد للتنزيل اللي ويندوز بيوصله للتطبيقات، وبيوقف لما تقفل البرنامج.",small,Muted); p.Controls.Add(downloadStatus,0,3);
-            var incoming=Bar();
-            downloadChoice=new NumericUpDown { Minimum=100, Maximum=30000, Value=download.Rate==0?1000:Math.Max(100,Math.Min(30000,download.Rate/8000)),
-                Increment=100, DecimalPlaces=0, ThousandsSeparator=false, Width=83, AccessibleName="الحد بالكيلوبايت في الثانية من 100 إلى 30000", RightToLeft=RightToLeft.No, Margin=new Padding(4,8,0,0) };
-            incoming.Controls.Add(ActionLabel("حد التنزيل",87)); incoming.Controls.Add(downloadChoice); incoming.Controls.Add(ActionLabel("كيلوبايت/ث",83));
-            incoming.Controls.Add(ButtonOf("تطبيق",()=>ApplyDownload((long)downloadChoice.Value*8000),73,true));
-            incoming.Controls.Add(ButtonOf("بلا حد",()=>ApplyDownload(0),74)); p.Controls.Add(incoming,0,4);
-            qosStatus=LabelOf("حد الإرسال سياسة ويندوز محفوظة، وبتطبق على الحركة المطابقة.",small,Muted); p.Controls.Add(qosStatus,0,5);
-            var outgoing=Bar(); presets=NewCombo("الحد الأقصى للإرسال",168);
-            foreach(long rate in UploadRates) presets.Items.Add(rate==0?"بلا حد من البرنامج":FormatSpeed(rate)); presets.SelectedIndex=0;
-            outgoing.Controls.Add(ActionLabel("حد الإرسال",87)); outgoing.Controls.Add(presets); outgoing.Controls.Add(ButtonOf("تطبيق",ApplyQos,73,true)); p.Controls.Add(outgoing,0,6);
-            p.Controls.Add(LabelOf("العدادات للكارت المحدد. بعض حركة التحكم مستثناة من حد التنزيل؛ البيانات ممكن توصل للكارت قبل ما البرنامج يحدّها.",small,Muted),0,7);
-            adapters.SelectedIndexChanged+=(s,e)=>{ lastAdapter=null; lastSample=0; if(!preview) { plot?.Reset(); Sample(); } };
-            if(preview)
-            {
-                LoadAdapters(); networkTimer.Start();
-            }
-            else LoadAdapters();
-            UpdateDownloadStatus(); return p;
+            serviceStatus=LabelOf("جاري فحص خدمة تحديد السرعة.",strong,Muted); p.Controls.Add(serviceStatus,0,3);
+            p.Controls.Add(RateControls(false,out downloadChoice),0,4);
+            downloadStatus=LabelOf("",small,Muted); p.Controls.Add(downloadStatus,0,5);
+            p.Controls.Add(RateControls(true,out uploadChoice),0,6);
+            uploadStatus=LabelOf("",small,Muted); p.Controls.Add(uploadStatus,0,7);
+            p.Controls.Add(LabelOf("عداد الكارت غير حدّ التطبيقات. مسارات خاصة زي بعض شبكات الخصوصية أو تعريفات الشبكة التانية ممكن تعدّي الحد.",small,Muted),0,8);
+            adapters.SelectedIndexChanged+=(s,e)=>{ lastAdapter=null; lastSample=0; plot?.Reset(); Sample(); };
+            LoadAdapters(); networkTimer.Start();
+            SetLimitStates(meters,true);
+            return p;
         }
-        Control Metric(string title,Color color,out Label value,bool last=false)
+        Control RateControls(bool up,out NumericUpDown choice)
         {
-            var box=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, BackColor=Surface, Padding=new Padding(11,3,11,4), Margin=new Padding(last?0:5,0,last?0:5,0) };
-            box.RowStyles.Add(new RowStyle(SizeType.Absolute,25)); box.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            box.Controls.Add(LabelOf(title,small,Muted),0,0); value=LabelOf("—",new Font("Tahoma",15,FontStyle.Bold),color); box.Controls.Add(value,0,1); return box;
+            var row=Bar();
+            var number=new NumericUpDown { Minimum=100, Maximum=30000, Value=1000, Increment=100, DecimalPlaces=0, ThousandsSeparator=false, Width=87,
+                AccessibleName="الحد بالكيلوبايت في الثانية من 100 إلى 30000", RightToLeft=RightToLeft.No, Margin=new Padding(4,8,0,0), BackColor=Surface,ForeColor=Ink, Enabled=elevated };
+            choice=number;
+            row.Controls.Add(ActionLabel(up?"حد الإرسال":"حد التنزيل",109)); row.Controls.Add(number); row.Controls.Add(ActionLabel("كيلوبايت/ث",83));
+            var apply=ButtonOf("تطبيق",()=>ApplyLimit(up,(long)number.Value*8000),73,true); apply.Enabled=elevated; row.Controls.Add(apply);
+            var reset=ButtonOf("بلا حد",()=>ApplyLimit(up,0),74); reset.Enabled=elevated; row.Controls.Add(reset);
+            return row;
+        }
+        Control Metric(string title,Color color,out Label value)
+        {
+            var box=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, BackColor=Surface, Padding=new Padding(11,3,11,4), Margin=new Padding(4,0,4,0) };
+            box.RowStyles.Add(new RowStyle(SizeType.Absolute,23)); box.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            box.Controls.Add(LabelOf(title,small,Muted),0,0); value=LabelOf("—",new Font("Tahoma",13,FontStyle.Bold),color); box.Controls.Add(value,0,1); return box;
         }
         sealed class AdapterItem
         {
@@ -398,78 +442,103 @@ namespace AnirPC
             if(bytes>=1000) return (bytes/1000).ToString("0.#",CultureInfo.InvariantCulture)+" كيلوبايت/ث";
             return bytes.ToString("0",CultureInfo.InvariantCulture)+" بايت/ث";
         }
-        void Sample()
+        async void Sample()
         {
-            if(section!=3 || plot==null || plot.IsDisposed) return;
+            if(section!=3||plot==null||plot.IsDisposed) return;
             try
             {
                 var nic=(adapters?.SelectedItem as AdapterItem)?.Nic;
                 var time=clock.Elapsed.TotalSeconds;
-                var delivering=download.Delivered; var active=download.Rate;
                 if(nic==null) { linkStatus.Text="مفيش كارت متاح"; rx.Text=tx.Text="—"; }
                 else
                 {
                     var stats=nic.GetIPStatistics(); double elapsed=time-lastSample;
-                    if(lastAdapter==nic.Id && lastSample>0 && elapsed>0.25)
+                    if(lastAdapter==nic.Id&&lastSample>0&&elapsed>0.25)
                     {
                         double receive=Math.Max(0,stats.BytesReceived-lastRx)*8/elapsed, transmit=Math.Max(0,stats.BytesSent-lastTx)*8/elapsed;
                         rx.Text=FormatSpeed(receive); tx.Text=FormatSpeed(transmit); plot.Add(receive,transmit);
-                        delivered.Text=active==0?"بلا حد":lastLimit==active&&delivering>=lastDelivered?FormatSpeed((delivering-lastDelivered)*8/elapsed):"جاري القياس";
                     }
                     lastRx=stats.BytesReceived; lastTx=stats.BytesSent; lastAdapter=nic.Id;
                     linkStatus.Text="عداد الكارت مباشر";
                 }
-                lastSample=time; lastDelivered=delivering; lastLimit=active; UpdateDownloadStatus();
+                lastSample=time;
             }
             catch(NetworkInformationException) { rx.Text=tx.Text="—"; linkStatus.Text="عداد الكارت غير متاح"; lastSample=0; }
-        }
-        void UpdateDownloadStatus()
-        {
-            if(downloadStatus==null||downloadStatus.IsDisposed) return;
-            long rate=download.Rate;
-            var failed=download.Failure;
-            downloadStatus.ForeColor=failed!=null?Danger:rate>0?Accent:Muted;
-            downloadStatus.Text=failed??(rate>0?"حد موحّد شغّال: "+FormatSpeed(rate)+". بيوقف لما تقفل البرنامج.":string.IsNullOrEmpty(driverState)?"بلا حد للتنزيل. الحد بيشتغل طول ما البرنامج مفتوح.":driverState);
-        }
-        async Task ApplyDownload(long bps)
-        {
+            if(healthReading) return;
+            healthReading=true;
             try
             {
-                await Run(()=>
-                {
-                    try { download.Set(bps); driverState=""; }
-                    catch(Exception ex) { driverState=download.Rate>0?"الحد القديم لسه شغّال. "+ex.Message:"حد التنزيل مش شغّال. "+ex.Message; throw; }
-                    return bps==0?"اتشال حد التنزيل.":"حد التنزيل الشغّال: "+FormatSpeed(bps);
-                },UpdateDownloadStatus,true);
+                var current=await Task.Run(()=>LimitService.Snapshot());
+                if(section!=3||IsDisposed) return;
+                var now=clock.Elapsed.TotalSeconds;
+                var elapsed=now-meterAt;
+                delivered.Text=current.Down==0?"—":meterAt>0&&elapsed>0&&current.RxBytes>=lastDelivered?FormatSpeed((current.RxBytes-lastDelivered)*8/elapsed):"جاري القياس";
+                sent.Text=current.Up==0?"—":meterAt>0&&elapsed>0&&current.TxBytes>=lastSent?FormatSpeed((current.TxBytes-lastSent)*8/elapsed):"جاري القياس";
+                lastDelivered=current.RxBytes; lastSent=current.TxBytes; meterAt=now;
+                bool sync=meters.SavedDown!=current.SavedDown||meters.SavedUp!=current.SavedUp;
+                meters=current; SetLimitStates(current,sync);
             }
-            finally { UpdateDownloadStatus(); }
+            catch { }
+            finally { healthReading=false; }
         }
-        async Task ReadQos()
+        void SetLimitStates(LimitState s,bool sync)
         {
-            long rate=0; bool found=false;
+            if(serviceStatus==null||serviceStatus.IsDisposed) return;
+            serviceStatus.ForeColor=s.Online?GreenText:Danger;
+            serviceStatus.Text=s.Online?"خدمة ANIR PC Network تعمل. التعريف: WinDivert.":"خدمة ANIR PC Network مش متاحة؛ مفيش حد مؤكّد.";
+            void Show(Label label,long saved,long active)
+            {
+                label.ForeColor=saved!=active||!s.Online&&saved>0?Danger:active>0?GreenText:Muted;
+                label.Text=saved==0&&active==0?"بلا حد محفوظ":!s.Online||active!=saved?"المحفوظ: "+(saved==0?"بلا حد":FormatSpeed(saved))+" | الحالة: مش مطبّق":"مطبّق: "+FormatSpeed(active)+" | محفوظ بعد إعادة التشغيل";
+            }
+            Show(downloadStatus,s.SavedDown,s.Down); Show(uploadStatus,s.SavedUp,s.Up);
+            if(legacyUpload>0&&s.SavedUp==0) uploadStatus.Text+=" | سياسة رفع قديمة: "+FormatSpeed(legacyUpload);
+            if(sync)
+            {
+                if(s.SavedDown>0) downloadChoice.Value=Math.Min(30000,Math.Max(100,s.SavedDown/8000));
+                if(s.SavedUp>0) uploadChoice.Value=Math.Min(30000,Math.Max(100,s.SavedUp/8000));
+            }
+        }
+        async Task CheckLegacy()
+        {
+            if(!elevated) return;
+            legacyUpload=await Task.Run(()=> { try { return Qos.Read(); } catch { return 0L; } });
+        }
+        async Task ApplyLimit(bool up,long bps)
+        {
+            if(!elevated) return;
             await Run(()=>
             {
-                if(!probed)
+                if(up) { if(Qos.Read()!=0) Qos.Set(0); legacyUpload=0; }
+                LimitService.Save(up,bps);
+                try { LimitService.StartInstalled(); } catch(Exception ex) { throw new InvalidOperationException("القيمة محفوظة، لكن الخدمة ما اشتغلتش.",ex); }
+                for(int i=0;i<5;i++)
                 {
-                    probed=true;
-                    try { DownloadLimit.Probe(); } catch(Exception ex) { driverState="حد التنزيل مش شغّال. "+ex.Message; }
+                    var snap=LimitService.Snapshot(); long active=up?snap.Up:snap.Down;
+                    if(snap.Online&&active==bps) return bps==0?"اتشال الحد.":"الحد محفوظ ومطبّق: "+FormatSpeed(bps);
+                    System.Threading.Thread.Sleep(400);
                 }
-                rate=Qos.Read(); found=true;
-                return "حد الإرسال الحالي: "+(rate==0?"بلا حد من البرنامج":FormatSpeed(rate));
-            },()=>
-            {
-                var index=Array.FindIndex(UploadRates,p=>Qos.Matches(p,rate)); if(index>=0) presets.SelectedIndex=index;
-                qosStatus.Text="حد الإرسال المحفوظ: "+(rate==0?"بلا حد من البرنامج":FormatSpeed(rate)); UpdateDownloadStatus();
-            },false);
-            if(!found) qosStatus.Text="قراءة سياسة الإرسال مش متاحة على الجهاز ده.";
-            UpdateDownloadStatus();
+                var reason=LimitService.Failure(up);
+                throw new InvalidOperationException("القيمة محفوظة، لكن الحد مش مطبّق."+(string.IsNullOrWhiteSpace(reason)?"":" "+reason));
+            },()=>Sample(),true);
         }
-        async Task ApplyQos()
+        Control BuildSettings()
         {
-            int index=presets.SelectedIndex; if(index<0) return;
-            long rate=UploadRates[index]; bool active=false;
-            await Run(() => { active=Qos.Set(rate); return active?"ويندوز أكد حالة سياسة الإرسال.":"السياسة اتحفظت، لكن ويندوز ما أكدش إنها فعّالة."; },() =>
-            { qosStatus.Text=active?(rate==0?"اتشال حد الإرسال اللي عمله البرنامج.":"سياسة الإرسال فعّالة: "+FormatSpeed(rate)):"السياسة اتحفظت لكن تفعيلها مش مؤكّد. ممكن سياسة تانية تكون أولى منها."; },true);
+            var layout=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Margin=Padding.Empty };
+            for(int i=0;i<4;i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute,49));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var appearance=Bar(); var theme=NewCombo("المظهر",151); theme.Items.AddRange(new object[]{"داكن","فاتح"}); theme.SelectedIndex=Preferences.Dark?0:1;
+            appearance.Controls.Add(ActionLabel("المظهر",110)); appearance.Controls.Add(theme); layout.Controls.Add(appearance,0,0);
+            var locales=Bar(); var language=NewCombo("اللغة",151); language.Items.AddRange(new object[]{"العربية","English"}); language.SelectedIndex=Preferences.Arabic?0:1;
+            locales.Controls.Add(ActionLabel("اللغة",110)); locales.Controls.Add(language); layout.Controls.Add(locales,0,1);
+            var save=Bar(); save.Controls.Add(ButtonOf("تطبيق المظهر واللغة",()=>
+            {
+                try { Preferences.Save(theme.SelectedIndex==0,language.SelectedIndex==0); ReopenRequested=true; Close(); }
+                catch(Exception ex) { Audit(ex.Message); status.Text="تعذّر حفظ الإعدادات."; }
+                return Task.CompletedTask;
+            },160,true)); layout.Controls.Add(save,0,2);
+            layout.Controls.Add(LabelOf("هتتفتح الواجهة من جديد من غير ما توقف حدود الشبكة.",normal,Muted),0,3);
+            return layout;
         }
         Control BuildAudit()
         {
@@ -477,8 +546,8 @@ namespace AnirPC
             p.RowStyles.Add(new RowStyle(SizeType.Absolute,47)); p.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var buttons=Bar(); buttons.Controls.Add(ButtonOf("نسخ السجل",()=> { try { if(audit.Count>0) Clipboard.SetText(log.Text); } catch { status.Text="تعذّر نسخ السجل."; } return Task.CompletedTask; },115));
             p.Controls.Add(buttons,0,0);
-            log=new TextBox { Multiline=true, ReadOnly=true, Dock=DockStyle.Fill, ScrollBars=ScrollBars.Vertical, BorderStyle=BorderStyle.FixedSingle, RightToLeft=RightToLeft.Yes,
-                AccessibleDescription="سجل العمليات والأخطاء في الجلسة الحالية", BackColor=Surface, Text=audit.Count==0?"لسه مفيش عمليات في الجلسة دي.":string.Join(Environment.NewLine,audit) };
+            log=new TextBox { Multiline=true, ReadOnly=true, Dock=DockStyle.Fill, ScrollBars=ScrollBars.Vertical, BorderStyle=BorderStyle.FixedSingle, RightToLeft=Direction,
+                AccessibleDescription="سجل العمليات والأخطاء في الجلسة الحالية", BackColor=Surface,ForeColor=Ink, Text=audit.Count==0?"لسه مفيش عمليات في الجلسة دي.":string.Join(Environment.NewLine,audit) };
             p.Controls.Add(log,0,1);return p;
         }
         async Task Run(Func<string> work,Action onSuccess=null,bool record=true,bool useUi=false)
@@ -540,14 +609,15 @@ namespace AnirPC
             {
                 var g=e.Graphics; g.Clear(Active?RailActive:hover?RailHover:Rail); g.SmoothingMode=SmoothingMode.AntiAlias;
                 if(Active) using(var brush=new SolidBrush(Color.FromArgb(183,219,194))) g.FillRectangle(brush,Width-3,5,3,Height-10);
-                TextRenderer.DrawText(g,Text,Font,new Rectangle(8,0,Width-46,Height),ForeColor,TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.RightToLeft|TextFormatFlags.NoPrefix);
-                var state=g.Save(); g.TranslateTransform(Width-33,(Height-17)/2f);
+                TextRenderer.DrawText(g,Text,Font,new Rectangle(Preferences.Arabic?8:39,0,Width-46,Height),ForeColor,(Preferences.Arabic?TextFormatFlags.Right|TextFormatFlags.RightToLeft:TextFormatFlags.Left)|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+                var state=g.Save(); g.TranslateTransform(Preferences.Arabic?Width-33:12,(Height-17)/2f);
                 using(var p=new Pen(Color.FromArgb(226,239,231),1.5f) { StartCap=LineCap.Round, EndCap=LineCap.Round, LineJoin=LineJoin.Round })
                 {
                     if(glyph==0) { g.DrawRectangle(p,1,2,16,12); g.DrawLines(p,new[]{new Point(3,9),new Point(6,9),new Point(8,5),new Point(10,11),new Point(12,7),new Point(15,7)}); }
                     else if(glyph==1) { g.DrawLines(p,new[]{new Point(9,1),new Point(16,4),new Point(15,10),new Point(12,14),new Point(9,17),new Point(5,14),new Point(2,10),new Point(2,4),new Point(9,1)});g.DrawLine(p,6,9,12,9); }
                     else if(glyph==2) { for(int x=1;x<=10;x+=9) for(int y=1;y<=10;y+=9)g.DrawRectangle(p,x,y,6,6); }
                     else if(glyph==3) { g.DrawLine(p,5,2,5,14);g.DrawLines(p,new[]{new Point(1,10),new Point(5,14),new Point(9,10)});g.DrawLine(p,13,14,13,2);g.DrawLines(p,new[]{new Point(9,6),new Point(13,2),new Point(17,6)}); }
+                    else if(glyph==5) { g.DrawEllipse(p,1,1,15,15); g.DrawEllipse(p,6,6,5,5); }
                     else { g.DrawRectangle(p,3,1,12,16); for(int y=5;y<=13;y+=4)g.DrawLine(p,6,y,12,y); }
                 }
                 g.Restore(state); if(Focused&&ShowFocusCues) ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,Width-6,Height-6),Surface,Rail);

@@ -12,7 +12,7 @@ namespace AnirPC
 {
     sealed class ProcRow
     {
-        public int Pid; public long Start; public string Name, Path, SessionKind; public bool Manage;
+        public int Pid; public long Start; public string Name, Path, SessionKind, State; public bool Manage;
     }
 
     sealed class ProcessControl : IDisposable
@@ -53,7 +53,7 @@ namespace AnirPC
             {
                 try
                 {
-                    var row = new ProcRow { Pid=p.Id, Name=p.ProcessName, Path="", SessionKind="خلفية" };
+                    var row = new ProcRow { Pid=p.Id, Name=p.ProcessName, Path="", SessionKind="خلفية", State="مفيش مسار متاح" };
                     if (p.SessionId != session) row.SessionKind = "النظام / جلسة أخرى";
                     else if (p.MainWindowHandle != IntPtr.Zero) row.SessionKind = "نافذة";
                     using (var h = OpenProcess(Query, false, p.Id))
@@ -61,6 +61,7 @@ namespace AnirPC
                         if (!h.IsInvalid)
                         {
                             row.Path = Image(h);
+                            row.State=p.Id==ownPid?"البرنامج نفسه":p.SessionId!=session?"خارج جلستك":string.IsNullOrWhiteSpace(row.Path)?"مفيش مسار متاح":!AppPath.Safe(row.Path)?"مكوّن محمي":"لا يمكن التحكم في العملية";
                             if (p.SessionId == session && p.Id != ownPid && AppPath.Safe(row.Path) &&
                                 GetProcessTimes(h, out row.Start, out _, out _, out _) &&
                                 IsProcessCritical(h, out var critical) && !critical && Owned(h)) row.Manage = true;

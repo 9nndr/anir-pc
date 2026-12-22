@@ -12,10 +12,10 @@
     <Product>ANIR PC</Product>
     <Description>Windows desktop controls</Description>
     <Company>ANIR</Company>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>anir.ico</ApplicationIcon>
     <GenerateBindingRedirectsOutputType>false</GenerateBindingRedirectsOutputType>
   </PropertyGroup>
-  <ItemGroup><Reference Include="System.Web.Extensions"/><Reference Include="System.Net.Http"/><Reference Include="Microsoft.CSharp"/></ItemGroup>
+  <ItemGroup><Reference Include="System.Web.Extensions"/><Reference Include="System.Net.Http"/><Reference Include="System.Xml.Linq"/><Reference Include="System.ServiceProcess"/><Reference Include="Microsoft.CSharp"/></ItemGroup>
 </Project>

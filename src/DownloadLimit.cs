@@ -33,6 +33,8 @@ namespace AnirPC
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true)] static extern bool WinDivertSend(DivertHandle handle,IntPtr packet,uint packetLen,out uint sendLen,IntPtr addr);
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true)] static extern bool WinDivertShutdown(DivertHandle handle,int mode);
         [DllImport(Dll, CallingConvention=CallingConvention.Cdecl, SetLastError=true)] static extern bool WinDivertClose(IntPtr handle);
+        readonly bool outbound;
+        public DownloadLimit(bool outbound=false) { this.outbound=outbound; }
         readonly ManualResetEvent stop=new ManualResetEvent(false);
         Thread worker;
         DivertHandle handle;
@@ -82,7 +84,7 @@ namespace AnirPC
             Stop(); failure=null;
             if(rate==0) return;
             EnsureLoaded();
-            var h=WinDivertOpen(Filter,0,-10,0);
+            var h=WinDivertOpen(outbound?"outbound"+Filter.Substring("inbound".Length):Filter,0,-10,0);
             if(h.IsInvalid) { int code=Marshal.GetLastWin32Error(); h.Dispose(); throw OpenError(code); }
             try
             {
